@@ -783,21 +783,26 @@ ${captions.length > 0 ? captions.map((c, i) => `Screenshot #${i + 1}: ${c}`).joi
 
 Catatan Tambahan Mahasiswa: ${userNotes || "-"}
 
-INSTRUKSI STANDAR RUBRIK PENILAIAN SKOR 5 (NILAI MAKSIMAL):
+INSTRUKSI STANDAR RUBRIK PENILAIAN SKOR 5 (NILAI MAKSIMAL & ANTI-AI SLOP):
+GAYA BAHASA: Tulis dengan gaya mahasiswa Teknik Informatika cerdas yang benar-benar melakukan praktikum di laboratorium komputer.
+- DILARANG menggunakan kata-kata klise AI: "secara komprehensif", "menyelami", "membuktikan keandalan luar biasa", "dalam era digital saat ini", "harmonis", dll.
+- WAJIB berakar pada fakta teknis nyata: sebut nama variabel, fungsi, modul, nilai input/output terminal riil, atau tombol GUI yang tampak pada kode/screenshot.
+- Jangan memuji tools/software secara berlebihan; gunakan nada ilmiah objektif dan faktual.
+
 1. PEMBAHASAN SETIAP SCREENSHOT (ALUR & LUARAN TERMINAL):
    - Analisis setiap gambar screenshot yang dilampirkan mahasiswa.
-   - Buatkan "imageExplanations": untuk SETIAP gambar screenshot, sertakan "caption" (judul formal) dan "explanation" (paragraf pembahasan 2-4 kalimat yang WAJIB menguraikan:
-     a) Alur Eksekusi Program: inisialisasi lingkungan, alur logika perintah, fungsi yang dipanggil.
-     b) Luaran Terminal / Output: teks luaran, pesan status, atau nilai keluaran yang tampak pada konsol terminal/jendela aplikasi beserta maknanya).
-2. ANALISIS PRAKTIKUM (EKSPLISIT DIBUAT OLEH AI):
-   - "laprakAnalisis": Analisis teknis mendalam mengenai arsitektur kode, mekanisme kerja logika algoritma, modularitas fungsi, dan validasi fungsionalitas sistem.
-3. REFLEKSI ULASAN MAHASISWA (5 PILAR):
-   - "laprakUlasan": Draf ulasan refleksi mahasiswa memuat 5 pilar:
-     1. Pembelajaran: Pemahaman konsep materi.
-     2. Kendala: Kendala teknis / error yang dihadapi.
-     3. Solusi: Cara mengatasi kendala.
-     4. Hasil: Verifikasi keberhasilan pengujian.
-     5. Temuan: Insight / best practice algoritma.
+   - Buatkan "imageExplanations": untuk SETIAP gambar screenshot, sertakan "caption" (judul formal ringkas) dan "explanation" (paragraf pembahasan 2-4 kalimat yang WAJIB menguraikan:
+     a) Alur Eksekusi Program: inisialisasi lingkungan kerja, logika perintah, fungsi yang dipanggil, atau aksi pada antarmuka.
+     b) Luaran Terminal / Output: teks luaran, nilai keluaran, atau perubahan visual pada konsol terminal/aplikasi beserta maknanya).
+2. ANALISIS PRAKTIKUM (EKSPLISIT DAN TEKNIS):
+   - "laprakAnalisis": Analisis teknis mendalam mengenai arsitektur kode, alur komputasi data, modularitas fungsi, dan validasi fungsionalitas sistem tanpa kata pengantar bertele-tele.
+3. REFLEKSI ULASAN MAHASISWA (5 PILAR REALISTIS):
+   - "laprakUlasan": Draf ulasan refleksi mahasiswa memuat 5 pilar dengan kendala dan solusi teknis yang realistis (bukan "tidak ada kendala"):
+     1. Pembelajaran: Pemahaman konsep materi yang didapatkan.
+     2. Kendala: Kendala teknis nyata yang dihadapi (galat sintaks, dependensi pustaka, port, alokasi memori).
+     3. Solusi: Langkah konkret mengatasi kendala tersebut.
+     4. Hasil: Verifikasi kestabilan dan validitas luaran pengujian.
+     5. Temuan: Wawasan efisiensi / best practice algoritma.
 4. ALAT & BAHAN SERTA LANGKAH KERJA:
    - "laprakBahan": Sebutkan hardware, OS, compiler/interpreter, dan software/tools nyata yang digunakan.
    - "laprakLangkah": Daftar langkah kerja sistematis diawali tanda strip "- ".
