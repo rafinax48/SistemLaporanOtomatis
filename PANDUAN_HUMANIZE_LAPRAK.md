@@ -1,3 +1,8 @@
+---
+name: humanize-laprak
+description: Humanize, rewrite, and refine university engineering lab reports (Laporan Praktikum Informatika) into natural, authentic student writing that removes robotic AI slop, clichés, and artificial filler while strictly preserving academic rigor, technical accuracy, and document layout formatting.
+---
+
 # 📘 Panduan & Template Prompt: Humanize Laporan Praktikum (Anti-AI Slop)
 
 Dokumen ini berisi petunjuk dan template prompt siap pakai untuk **Claude** (Claude Code, Claude Desktop, atau Claude Web di browser) agar dapat menyunting, menulis ulang, dan memoles isi laporan praktikum Teknik Informatika menjadi **terdengar alami seperti ditulis oleh mahasiswa cerdas**, bebas dari gaya bahasa robotik AI (*AI slop*), namun tetap **100% disiplin menjaga hierarki level dan format baku dokumen**.
