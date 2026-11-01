@@ -213,6 +213,7 @@ export async function POST(req: Request) {
       laprak_bahan: updatePayload.laprakBahan ? (typeof updatePayload.laprakBahan === "string" ? JSON.parse(updatePayload.laprakBahan) : updatePayload.laprakBahan) : [],
       laprak_langkah: updatePayload.laprakLangkah ? (typeof updatePayload.laprakLangkah === "string" ? JSON.parse(updatePayload.laprakLangkah) : updatePayload.laprakLangkah) : [],
       laprak_analisis: updatePayload.laprakAnalisis,
+      laprak_intro: laprakData?.intro || "",
       laprak_ulasan: updatePayload.laprakUlasan || "",
       images_posttest: posttestImages,
       img_posttest: posttestImages[0]?.url || posttestImages[0]?.image || updatePayload.imgPosttest,

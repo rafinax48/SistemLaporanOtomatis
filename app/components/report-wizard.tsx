@@ -58,6 +58,7 @@ interface InitialData {
   pretestQ?: string | null;
   imgLaprak?: string | null;
   kodeProgram?: string | null;
+  laprakIntro?: string | null;
   laprakBahan?: string | null;
   laprakLangkah?: string | null;
   laprakAnalisis?: string | null;
@@ -407,6 +408,56 @@ function OrderedImageSection({
   const [replacingId, setReplacingId] = useState<string | null>(null);
   const [generatingExplanationId, setGeneratingExplanationId] = useState<string | null>(null);
 
+  const handleGenerateAllExplanations = async () => {
+    if (images.length === 0) return;
+    setGeneratingExplanationId("all");
+    try {
+      const allImgs = images
+        .filter((img) => Boolean(img.url))
+        .map((img) => ({ url: img.url, caption: img.caption || "", order: img.order }));
+      const primaryImage = allImgs[0]?.url || null;
+      const codeString = (codes && codes.length > 0)
+        ? codes.map((c) => `// File: ${c.title || `Program ${c.order}`}\n${c.code}`).join("\n\n")
+        : "";
+
+      const res = await fetch("/api/laporan/analyze", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          step: sectionPrefix === "3" ? "posttest" : "laprak",
+          materi,
+          praktikumNama,
+          images: allImgs,
+          image: primaryImage,
+          kodeProgram: codeString
+        })
+      });
+      const json = await res.json();
+      if (json.success && json.data) {
+        if (Array.isArray(json.data.imageExplanations) && json.data.imageExplanations.length > 0) {
+          const updated = images.map((img, idx) => {
+            const matched =
+              json.data.imageExplanations.find((item: any) => item.index === idx + 1 || item.order === idx + 1) ||
+              json.data.imageExplanations[idx];
+            if (matched) {
+              return {
+                ...img,
+                caption: img.caption && img.caption.trim() ? img.caption : (matched.caption || img.caption),
+                explanation: matched.explanation || img.explanation
+              };
+            }
+            return img;
+          });
+          onChange(updated);
+        }
+      }
+    } catch (err) {
+      console.error("Gagal analisis semua gambar:", err);
+    } finally {
+      setGeneratingExplanationId(null);
+    }
+  };
+
   const handleGenerateSingleExplanation = async (item: OrderedImage) => {
     setGeneratingExplanationId(item.id);
     try {
@@ -539,7 +590,7 @@ function OrderedImageSection({
 
   return (
     <div className="space-y-3">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <label className="paper-label text-slate-800 flex items-center space-x-2">
           <ImageIcon className="w-4 h-4 text-[#002b66]" />
           <span>{label}</span>
@@ -547,14 +598,28 @@ function OrderedImageSection({
             ({images.length} gambar terpasang)
           </span>
         </label>
-        <button
-          type="button"
-          onClick={() => fileInputRef.current?.click()}
-          className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-lg bg-blue-50 border border-blue-200 text-[#002b66] hover:bg-blue-100 text-xs font-bold transition-colors shadow-2xs"
-        >
-          <Plus className="w-3.5 h-3.5" />
-          <span>Tambah Gambar</span>
-        </button>
+        <div className="flex items-center space-x-2">
+          {enableExplanation && images.length > 0 && (
+            <button
+              type="button"
+              onClick={handleGenerateAllExplanations}
+              disabled={generatingExplanationId !== null}
+              className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-900 text-xs font-bold transition-all shadow-2xs cursor-pointer disabled:opacity-50"
+              title="Analisis semua screenshot sekaligus menggunakan AI Vision untuk mengisi judul dan pembahasan alur & luaran terminal"
+            >
+              <Sparkles className={`w-3.5 h-3.5 text-amber-600 ${generatingExplanationId === "all" ? "animate-spin" : "animate-pulse"}`} />
+              <span>{generatingExplanationId === "all" ? "Menganalisis..." : "✨ Analisis Semua Gambar (AI)"}</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-lg bg-blue-50 border border-blue-200 text-[#002b66] hover:bg-blue-100 text-xs font-bold transition-colors shadow-2xs"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>Tambah Gambar</span>
+          </button>
+        </div>
       </div>
 
       <input
@@ -978,6 +1043,7 @@ function LivePreviewPanel({
   tanggal,
   pretestImages,
   pretestQ,
+  laprakIntro,
   laprakCodes,
   laprakImages,
   laprakBahan,
@@ -999,6 +1065,7 @@ function LivePreviewPanel({
   tanggal: string;
   pretestImages: OrderedImage[];
   pretestQ: string;
+  laprakIntro?: string;
   laprakCodes: OrderedCode[];
   laprakImages: OrderedImage[];
   laprakBahan: string;
@@ -1210,56 +1277,34 @@ function LivePreviewPanel({
 
   const renderLaprakPage = (isMini = false) => (
     <div
-      className={`bg-white text-slate-800 ${isMini ? "p-3 text-[7.5px]" : "p-8 text-[11pt]"} flex flex-col justify-start h-full select-none space-y-2.5 overflow-hidden`}
+      className={`bg-white text-slate-800 ${isMini ? "p-3 text-[7.5px]" : "p-8 text-[11pt]"} flex flex-col justify-start h-full select-none space-y-2 overflow-hidden`}
       style={{
         fontFamily: "Calibri, Carlito, 'Segoe UI', sans-serif",
         lineHeight: "1.35",
       }}
     >
-      {/* II. Hasil Praktikum BOLD (Level 1: Indent 0) */}
+      {/* II. Hasil Praktikum (Level 1: Indent 0, Calibri 11 Bold) */}
       <div className={`font-bold ${isMini ? "text-[9px]" : "text-sm"} text-slate-900`}>
         II. Hasil Praktikum
       </div>
 
-      {/* A. Alat dan Bahan BOLD (Level 2: Indent 0.5 cm, Level 3 Bullets) */}
-      <div className="pl-1 sm:pl-2">
-        <div className={`font-bold ${isMini ? "text-[8px]" : "text-xs"} text-slate-900 mb-0.5`}>
-          A. Alat dan Bahan
-        </div>
-        <div className={`space-y-0.5 ${isMini ? "text-[7px]" : "text-xs"} text-slate-800 font-normal pl-2 sm:pl-3`}>
-          {parseToolsAndMaterials(laprakBahan, parseToolsAndMaterials(getDefaultToolsAndMaterials(praktikum.nama, mingguKe, materi)))
-            .map((b, bIdx) => (
-              <div key={bIdx}>- {b}</div>
-            ))}
-        </div>
-      </div>
-
-      {/* B. Langkah Kerja BOLD & Pustaka Poin '-' (Level 2: Indent 0.5 cm, Level 3 Bullets) */}
-      <div className="pl-1 sm:pl-2">
-        <div className={`font-bold ${isMini ? "text-[8px]" : "text-xs"} text-slate-900 mb-0.5`}>
-          B. Langkah Kerja
-        </div>
-        <div className={`space-y-0.5 ${isMini ? "text-[7px]" : "text-xs"} text-slate-800 font-normal pl-2 sm:pl-3`}>
-          {stepsList.map((step, sIdx) => (
-            <div key={sIdx}>{step}</div>
-          ))}
-        </div>
-      </div>
-
-      {/* C. Implementasi Kode Program (Level 2: Indent 0.5 cm, Tabel 14.0 cm) */}
-      <div className="pl-1 sm:pl-2">
-        <div className={`font-bold ${isMini ? "text-[8px]" : "text-xs"} text-slate-900 mb-1 flex items-center justify-between`}>
-          <span>C. Implementasi Kode Program</span>
-          <span className={`text-slate-500 font-normal ${isMini ? "text-[6px]" : "text-[10px]"}`}>
-            (Lebar Standar 14.0 cm)
-          </span>
+      {/* 2.1 Hasil Praktikum (Level 2: Indent 0.5 cm, Calibri 11 Bold) */}
+      <div className="pl-1 sm:pl-2 space-y-2">
+        <div className={`font-bold ${isMini ? "text-[8px]" : "text-xs"} text-slate-900`}>
+          2.1 Hasil Praktikum
         </div>
 
+        {/* Kalimat Pengantar */}
+        <p className={`font-normal text-slate-800 text-justify ${isMini ? "text-[6.5px]" : "text-xs"} leading-snug`}>
+          {laprakIntro || `Berikut merupakan hasil dan langkah-langkah implementasi praktikum pada materi ${materi || praktikum.nama}:`}
+        </p>
+
+        {/* Tabel / Blok Kode Program 2.x */}
         <div className="space-y-1.5">
           {laprakCodes.map((codeItem) => (
             <div key={codeItem.id} className="ml-0 mr-auto" style={{ width: "95%" }}>
               <div className={`font-bold text-slate-900 mb-0.5 ${isMini ? "text-[7px]" : "text-xs"}`}>
-                Tabel Kode 2.{codeItem.order}: {codeItem.title || `Program ${codeItem.order}`}
+                Kode Program 2.{codeItem.order} {codeItem.title || `Program Utama`}
               </div>
               <div className="border border-slate-300 rounded bg-slate-50 p-1.5 font-mono text-slate-800 overflow-hidden leading-tight" style={{ fontSize: isMini ? "6px" : "10pt", fontFamily: "'Courier New', Courier, monospace" }}>
                 <pre className="whitespace-pre overflow-x-hidden text-slate-900 max-h-16" style={{ fontFamily: "'Courier New', Courier, monospace" }}>
@@ -1270,57 +1315,38 @@ function LivePreviewPanel({
             </div>
           ))}
         </div>
-      </div>
 
-      {/* D. Implementasi Screenshot (Level 2: Gambar Center, Penjelasan Indent Level 3) */}
-      <div className="pl-1 sm:pl-2">
-        <div className={`font-bold ${isMini ? "text-[8px]" : "text-xs"} text-slate-900 mb-1`}>
-          D. Implementasi Screenshot
-        </div>
+        {/* Screenshot Gambar 2.x & Pembahasannya */}
         {laprakImages.length > 0 ? (
-          <div className="space-y-1.5 text-center">
+          <div className="space-y-1.5 text-center pt-1">
             {laprakImages.map((img, idx) => (
               <div key={img.id} className="mx-auto">
                 <img
                   src={img.url}
                   alt={`Hasil ${idx + 1}`}
-                  className={`${isMini ? "max-h-14" : "max-h-36"} max-w-full object-contain mx-auto rounded border border-slate-200`}
+                  className={`${isMini ? "max-h-16" : "max-h-36"} max-w-full object-contain mx-auto rounded border border-slate-200`}
                 />
                 <p className={`text-slate-600 italic font-normal mt-0.5 ${isMini ? "text-[6.5px]" : "text-[10pt]"}`}>
                   Gambar 2.{idx + 1}: {img.caption ? img.caption.replace(/#\s*\d+/g, "").trim() : `Hasil Eksekusi Program ${idx + 1}`}
                 </p>
                 {img.explanation && (
-                  <p className={`text-slate-700 text-justify font-normal mt-0.5 pl-2 sm:pl-3 indent-2 sm:indent-3 ${isMini ? "text-[6px] line-clamp-2" : "text-xs"}`}>
+                  <p className={`text-slate-700 text-justify font-normal mt-0.5 pl-1 sm:pl-2 indent-2 sm:indent-3 ${isMini ? "text-[6px] line-clamp-2" : "text-xs"}`}>
                     {img.explanation}
                   </p>
                 )}
               </div>
             ))}
           </div>
-        ) : (
-          <div className={`border-2 border-dashed border-slate-200 rounded p-2 text-center text-slate-400 ${isMini ? "text-[7px]" : "text-xs"}`}>
-            (Belum ada screenshot hasil program)
+        ) : null}
+
+        {/* 2.2 Ulasan Praktikum (Level 2: Indent 0.5 cm, Calibri 11 Bold) */}
+        <div className="pt-2">
+          <div className={`font-bold ${isMini ? "text-[8px]" : "text-xs"} text-slate-900 mb-1`}>
+            2.2 Ulasan Praktikum
           </div>
-        )}
-      </div>
-
-      {/* E. Analisis Praktikum BOLD */}
-      <div className="pl-1 sm:pl-2">
-        <div className={`font-bold ${isMini ? "text-[8px]" : "text-xs"} text-slate-900 mb-0.5`}>
-          E. Analisis Praktikum
-        </div>
-        <div className={`text-justify font-normal ${isMini ? "text-[6.5px] line-clamp-3" : "text-xs whitespace-pre-line"} text-slate-800 leading-relaxed pl-2 sm:pl-3 indent-2 sm:indent-3`}>
-          {laprakAnalisis || getDefaultAnalysis(praktikum.nama, mingguKe, materi)}
-        </div>
-      </div>
-
-      {/* F. Ulasan Praktikum BOLD */}
-      <div className="pl-1 sm:pl-2">
-        <div className={`font-bold ${isMini ? "text-[8px]" : "text-xs"} text-slate-900 mb-0.5`}>
-          F. Ulasan Praktikum
-        </div>
-        <div className={`text-justify font-normal ${isMini ? "text-[6.5px] line-clamp-3" : "text-xs whitespace-pre-line"} text-slate-800 leading-relaxed pl-2 sm:pl-3 indent-2 sm:indent-3`}>
-          {laprakUlasan || getDefaultUlasan(praktikum.nama, mingguKe, materi)}
+          <div className={`font-normal text-slate-800 text-justify whitespace-pre-line leading-relaxed ${isMini ? "text-[6px] line-clamp-4" : "text-xs"}`}>
+            {laprakUlasan || getDefaultUlasan(praktikum.nama, mingguKe, materi)}
+          </div>
         </div>
       </div>
     </div>
@@ -1713,6 +1739,10 @@ export function ReportWizard({
     }
     return getDefaultWorkSteps(praktikum.nama, mingguKe, materi);
   });
+  const [laprakIntro, setLaprakIntro] = useState<string>(() => {
+    if (initialData?.laprakIntro) return initialData.laprakIntro;
+    return `Berikut merupakan hasil dan langkah-langkah implementasi praktikum pada materi ${materi || "modul ini"}:`;
+  });
   const [laprakAnalisis, setLaprakAnalisis] = useState<string>(
     initialData?.laprakAnalisis || getDefaultAnalysis(praktikum.nama, mingguKe, materi)
   );
@@ -1915,6 +1945,47 @@ export function ReportWizard({
     return userPostCodes.map((c) => `// ${c.title || "Kode Posttest"}\n${c.code}`).join("\n\n");
   };
 
+  // Dedicated AI Generator: Kalimat Pengantar Hasil Praktikum (2.1) - Membaca Kode & Keterangan Gambar Nyata
+  const runGenerateIntroAI = () => {
+    const topic = materi || praktikum?.nama || "praktikum ini";
+
+    // Ekstraksi bukti nyata dari kode pengguna
+    const userCodes = laprakCodes.filter((c) => c.code && c.code.trim().length > 0);
+    const codeSnippet = userCodes.map((c) => c.code).join(" ");
+    const foundFns = Array.from(codeSnippet.matchAll(/def\s+([a-zA-Z0-9_]+)|void\s+([a-zA-Z0-9_]+)|function\s+([a-zA-Z0-9_]+)/g))
+      .map((m) => m[1] || m[2] || m[3])
+      .filter((f) => f && f !== "main")
+      .slice(0, 2);
+
+    // Ekstraksi bukti nyata dari keterangan gambar pengguna
+    const userCaptions = laprakImages
+      .filter((img): img is OrderedImage & { caption: string } => Boolean(img.caption && img.caption.trim()))
+      .map((img) => (img.caption || "").replace(/#\s*\d+/g, "").trim());
+
+    let specificDetail = "";
+    if (foundFns.length > 0 && userCaptions.length > 0) {
+      specificDetail = `, mencakup pengujian fungsi ${foundFns.map((f) => `'${f}()'`).join(" dan ")} serta verifikasi keluaran terminal (${userCaptions[0]})`;
+    } else if (foundFns.length > 0) {
+      specificDetail = `, mencakup perancangan struktur algoritma dengan implementasi fungsi ${foundFns.map((f) => `'${f}()'`).join(" dan ")}`;
+    } else if (userCaptions.length > 0) {
+      specificDetail = `, mencakup pengujian kode program serta verifikasi hasil eksekusi terminal (${userCaptions[0]})`;
+    } else {
+      specificDetail = ", mencakup perancangan struktur kode program serta evaluasi hasil eksekusi terminal di laboratorium";
+    }
+
+    const templates = [
+      `Berikut merupakan hasil dan langkah-langkah implementasi praktikum pada materi "${topic}"${specificDetail}:`,
+      `Berikut disajikan hasil perancangan kode program serta pembuktian luaran eksekusi terminal untuk materi "${topic}"${specificDetail}:`,
+      `Berikut merupakan dokumentasi implementasi kode program serta verifikasi fungsionalitas luaran eksekusi pada topik "${topic}"${specificDetail}:`,
+      `Berikut merupakan implementasi teknis kode program dan evaluasi alur eksekusi komputasi pada materi "${topic}"${specificDetail}:`
+    ];
+
+    const filtered = templates.filter((t) => t !== laprakIntro);
+    const chosen = filtered[Math.floor(Math.random() * filtered.length)] || templates[0];
+    setLaprakIntro(chosen);
+    setLaprakApproved(false);
+  };
+
   // AI Analyzer: Laprak
   const runLaprakAI = async () => {
     setAnalyzingLaprak(true);
@@ -1924,6 +1995,10 @@ export function ReportWizard({
         .map((img) => ({ url: img.url, caption: img.caption || "", order: img.order }));
       const primaryImage = allImgs[0]?.url || null;
       const combinedCodes = getLaprakCodesForAI();
+
+      // Cek apakah ada kode nyata atau keterangan gambar nyata
+      const hasRealCode = Boolean(combinedCodes && combinedCodes.trim().length > 0);
+      const hasCaptions = allImgs.some((img) => Boolean(img.caption && img.caption.trim()));
 
       const res = await fetch("/api/laporan/analyze", {
         method: "POST",
@@ -1939,6 +2014,14 @@ export function ReportWizard({
       });
       const json = await res.json();
       if (json.success && json.data) {
+        if (json.data.laprakIntro) {
+          setLaprakIntro(json.data.laprakIntro);
+        } else {
+          runGenerateIntroAI();
+        }
+        if (json.data.laprakUlasan) {
+          setLaprakUlasan(json.data.laprakUlasan);
+        }
         if (json.data.laprakBahan) {
           setLaprakBahan(Array.isArray(json.data.laprakBahan) ? json.data.laprakBahan.join(", ") : json.data.laprakBahan);
         }
@@ -2224,6 +2307,7 @@ export function ReportWizard({
           laprakData: {
             images: laprakImages,
             codes: laprakCodes,
+            intro: laprakIntro,
             bahan: parseToolsAndMaterials(laprakBahan, parseToolsAndMaterials(getDefaultToolsAndMaterials(praktikum.nama, mingguKe, materi))),
             langkah: formatLangkahKerja(laprakLangkah).split("\n").filter(Boolean),
             analisis: laprakAnalisis,
@@ -2648,7 +2732,7 @@ export function ReportWizard({
                   <div className="flex items-center justify-between pb-4 border-b border-slate-200 mb-6">
                     <div>
                       <span className="text-xs font-bold text-[#002b66] uppercase tracking-wider">Tahap 2 dari 4</span>
-                      <h2 className="text-xl font-extrabold text-slate-900 mt-0.5">Input Kode Program & Urutan Gambar Laprak</h2>
+                      <h2 className="text-xl font-extrabold text-slate-900 mt-0.5">Bab II: Hasil Praktikum & Ulasan 5 Pilar</h2>
                     </div>
                     {laprakApproved && (
                       <span className="inline-flex items-center space-x-1 px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-700">
@@ -2659,337 +2743,157 @@ export function ReportWizard({
                   </div>
 
                   <div className="space-y-6">
-                    {/* Bagian Urutan Kode Program Laprak */}
-                    <OrderedCodeSection
-                      codes={laprakCodes}
-                      onChange={(newCodes) => {
-                        setLaprakCodes(newCodes);
-                        setLaprakApproved(false);
-                      }}
-                      label="Kode Program Praktikum (Dapat Banyak File / Terurut)"
-                      sectionPrefix="2"
-                      defaultTemplate={getDefaultCodeTemplate(praktikum.nama, mingguKe, false)}
-                    />
-
-                    {/* Bagian Urutan Gambar Screenshot Laprak */}
-                    <OrderedImageSection
-                      images={laprakImages}
-                      onChange={(newImgs) => {
-                        setLaprakImages(newImgs);
-                        setLaprakApproved(false);
-                      }}
-                      label="Screenshot Hasil Eksekusi / Program Laprak (Terurut)"
-                      sectionPrefix="2"
-                      praktikumNama={praktikum.nama}
-                      materi={materi}
-                      codes={laprakCodes}
-                      enableExplanation={true}
-                    />
-
-                    {/* Action AI Analyze Laprak */}
-                    <div className="flex items-center space-x-3 pt-2">
-                      <button
-                        type="button"
-                        onClick={runLaprakAI}
-                        disabled={analyzingLaprak}
-                        className="btn-ai-sparkle py-2.5 px-4 text-xs font-bold"
-                      >
-                        <Sparkles className={`w-4 h-4 text-amber-300 ${analyzingLaprak ? "animate-spin" : "animate-pulse"}`} />
-                        <span>{analyzingLaprak ? "AI Sedang Menganalisis Logika & Output..." : "Analisis Hasil & Buat Ulasan Laprak"}</span>
-                      </button>
-                      <span className="text-xs text-slate-500 font-medium">
-                        * Menghasilkan Alat & Bahan, Langkah Kerja, dan Analisis otomatis.
-                      </span>
-                    </div>
-
-                    {/* Preview & Edit Hasil Laprak */}
-                    <div className="p-5 rounded-xl bg-slate-50 border border-slate-200 space-y-5">
-                      {/* 1. Alat dan Bahan dengan Pilihan Manual / Generate AI */}
-                      <div className="p-4 rounded-lg bg-white border border-slate-200 shadow-2xs space-y-2.5">
-                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                          <div>
-                            <label className="paper-label text-slate-800 text-xs font-bold">
-                              A. Alat dan Bahan
-                            </label>
-                            <span className="text-[10px] text-slate-500 block">
-                              Pilih mode input sendiri atau biarkan AI mengobservasi kode & gambar.
+                    {/* SUB-BAB 2.1: HASIL PRAKTIKUM (KODE & SCREENSHOT) */}
+                    <div className="p-5 sm:p-6 rounded-2xl bg-white border border-slate-200 shadow-sm space-y-5">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-3 border-b border-slate-200 gap-3">
+                        <div>
+                          <div className="flex items-center space-x-2">
+                            <span className="px-2.5 py-0.5 rounded bg-[#002b66] text-amber-300 font-extrabold text-xs shadow-2xs">
+                              Sub-Bab 2.1
                             </span>
+                            <h3 className="text-base font-extrabold text-slate-900">
+                              2.1 Hasil Praktikum
+                            </h3>
                           </div>
+                          <p className="text-xs text-slate-500 mt-0.5">
+                            Memuat kalimat pengantar hasil praktikum, implementasi kode program (Kode Program 2.x), serta tangkapan layar eksekusi (Gambar 2.x) beserta pembahasannya.
+                          </p>
+                        </div>
 
-                          {/* Toggle Mode Manual vs AI */}
-                          <div className="flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-300 text-xs font-bold">
+                        {/* Tombol AI Utama Hasil Praktikum */}
+                        <button
+                          type="button"
+                          onClick={runLaprakAI}
+                          disabled={analyzingLaprak}
+                          className="btn-ai-sparkle py-2 px-3.5 text-xs font-bold shadow-sm self-start sm:self-auto shrink-0 cursor-pointer"
+                          title="Analisis seluruh kode dan screenshot keluaran menggunakan AI Vision untuk menyusun narasi hasil dan ulasan secara instan"
+                        >
+                          <Sparkles className={`w-3.5 h-3.5 text-amber-300 ${analyzingLaprak ? "animate-spin" : "animate-pulse"}`} />
+                          <span>{analyzingLaprak ? "AI Sedang Menganalisis..." : "✨ Analisis AI Hasil Praktikum"}</span>
+                        </button>
+                      </div>
+
+                      {/* Banner Info Fitur AI */}
+                      <div className="p-3.5 rounded-xl bg-blue-50/80 border border-blue-200 flex items-start space-x-3 text-xs text-blue-900">
+                        <Sparkles className="w-4 h-4 text-blue-600 mt-0.5 shrink-0" />
+                        <div className="leading-relaxed">
+                          <span className="font-bold">Bantuan AI Hasil Praktikum Aktif:</span> Klik tombol <strong>"✨ Analisis AI Hasil Praktikum"</strong> di atas atau tombol <strong>"Generate AI"</strong> pada tiap gambar di bawah. AI Vision akan membaca tangkapan layar terminal Anda, menyusun judul formal & pembahasan alur eksekusi per gambar, mengisi kalimat pengantar, serta menyusun ulasan refleksi 5 pilar tanpa AI slop.
+                        </div>
+                      </div>
+
+                      {/* Input Teks Pengantar 2.1 */}
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between">
+                          <label className="paper-label text-slate-700 text-xs font-bold">
+                            Kalimat Pengantar Hasil Praktikum (2.1)
+                          </label>
+                          <div className="flex items-center space-x-2">
                             <button
                               type="button"
-                              onClick={() => setBahanMode("manual")}
-                              className={`px-2.5 py-1 rounded transition-all ${
-                                bahanMode === "manual"
-                                  ? "bg-white text-slate-900 shadow-xs"
-                                  : "text-slate-500 hover:text-slate-900"
-                              }`}
+                              onClick={runGenerateIntroAI}
+                              className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-md bg-blue-50 hover:bg-blue-100 border border-blue-200 text-[#002b66] text-[11px] font-bold transition-all shadow-2xs cursor-pointer"
+                              title="Buat variasi kalimat pembuka akademis dengan AI"
                             >
-                              Input Manual
+                              <Sparkles className="w-3 h-3 text-amber-500" />
+                              <span>Variasi Pengantar (AI)</span>
                             </button>
                             <button
                               type="button"
                               onClick={() => {
-                                setBahanMode("ai");
-                                runGenerateBahanAI();
+                                setLaprakIntro(`Berikut merupakan hasil dan langkah-langkah implementasi praktikum pada materi ${materi || praktikum.nama}:`);
+                                setLaprakApproved(false);
                               }}
-                              className={`px-2.5 py-1 rounded transition-all flex items-center space-x-1 ${
-                                bahanMode === "ai"
-                                  ? "bg-[#002b66] text-white shadow-xs"
-                                  : "text-slate-500 hover:text-slate-900"
-                              }`}
+                              className="text-[11px] font-semibold text-slate-500 hover:text-slate-800 px-2 py-1 rounded border border-slate-200 bg-slate-50 hover:bg-slate-100 transition-colors"
+                              title="Gunakan kalimat pengantar standar"
                             >
-                              <Sparkles className="w-3 h-3 text-amber-300" />
-                              <span>Generate AI</span>
+                              Default
                             </button>
                           </div>
                         </div>
-
-                        {bahanMode === "ai" && (
-                          <div className="flex items-center justify-between p-2.5 bg-blue-50/70 border border-blue-200 rounded-lg text-xs text-[#002b66]">
-                            <span>
-                              {generatingBahan
-                                ? "AI sedang mengamati kode & gambar untuk mendeteksi alat/compiler..."
-                                : "Alat & Bahan di-generate dari observasi kode program dan screenshot praktikum."}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={runGenerateBahanAI}
-                              disabled={generatingBahan}
-                              className="btn-ai-sparkle py-1 px-3 text-[11px] font-bold shrink-0 ml-2"
-                            >
-                              <Sparkles className={`w-3 h-3 text-amber-300 ${generatingBahan ? "animate-spin" : ""}`} />
-                              <span>{generatingBahan ? "Mendeteksi..." : "Generate Ulang"}</span>
-                            </button>
-                          </div>
-                        )}
-
                         <input
                           type="text"
-                          value={laprakBahan}
+                          value={laprakIntro}
                           onChange={(e) => {
-                            setLaprakBahan(e.target.value);
+                            setLaprakIntro(e.target.value);
                             setLaprakApproved(false);
                           }}
                           className="paper-input text-xs"
-                          placeholder={`Contoh: ${getDefaultToolsAndMaterials(praktikum.nama, mingguKe, materi)}`}
-                        />
-                        <p className="text-[10px] text-slate-500 italic">
-                          * Pisahkan dengan tanda koma (,) untuk setiap alat dan bahan.
-                        </p>
-                      </div>
-
-                      {/* 2. Langkah Kerja dengan Pilihan Manual / Generate AI */}
-                      <div className="p-4 rounded-lg bg-white border border-slate-200 shadow-2xs space-y-2.5">
-                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                          <div>
-                            <div className="flex items-center space-x-2">
-                              <label className="paper-label text-slate-800 text-xs font-bold">
-                                B. Langkah Kerja
-                              </label>
-                              <span className="text-[10px] text-amber-800 font-semibold bg-amber-50 px-2 py-0.2 rounded border border-amber-200">
-                                Pustaka Poin: (-)
-                              </span>
-                            </div>
-                            <span className="text-[10px] text-slate-500 block">
-                              Dapat diisi manual atau disusun otomatis oleh AI dari runtutan kode & gambar.
-                            </span>
-                          </div>
-
-                          {/* Toggle Mode Manual vs AI */}
-                          <div className="flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-300 text-xs font-bold">
-                            <button
-                              type="button"
-                              onClick={() => setLangkahMode("manual")}
-                              className={`px-2.5 py-1 rounded transition-all ${
-                                langkahMode === "manual"
-                                  ? "bg-white text-slate-900 shadow-xs"
-                                  : "text-slate-500 hover:text-slate-900"
-                              }`}
-                            >
-                              Input Manual
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setLangkahMode("ai");
-                                runGenerateLangkahAI();
-                              }}
-                              className={`px-2.5 py-1 rounded transition-all flex items-center space-x-1 ${
-                                langkahMode === "ai"
-                                  ? "bg-[#002b66] text-white shadow-xs"
-                                  : "text-slate-500 hover:text-slate-900"
-                              }`}
-                            >
-                              <Sparkles className="w-3 h-3 text-amber-300" />
-                              <span>Generate AI</span>
-                            </button>
-                          </div>
-                        </div>
-
-                        {langkahMode === "ai" && (
-                          <div className="flex items-center justify-between p-2.5 bg-blue-50/70 border border-blue-200 rounded-lg text-xs text-[#002b66]">
-                            <span>
-                              {generatingLangkah
-                                ? "AI sedang menganalisis alur algoritma kode untuk menyusun langkah kerja..."
-                                : "Langkah kerja metodis berhasil disarikan dari observasi logika kode program."}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={runGenerateLangkahAI}
-                              disabled={generatingLangkah}
-                              className="btn-ai-sparkle py-1 px-3 text-[11px] font-bold shrink-0 ml-2"
-                            >
-                              <Sparkles className={`w-3 h-3 text-amber-300 ${generatingLangkah ? "animate-spin" : ""}`} />
-                              <span>{generatingLangkah ? "Menyusun..." : "Generate Ulang"}</span>
-                            </button>
-                          </div>
-                        )}
-
-                        <textarea
-                          rows={4}
-                          value={laprakLangkah}
-                          onChange={(e) => {
-                            setLaprakLangkah(e.target.value);
-                            setLaprakApproved(false);
-                          }}
-                          onBlur={() => {
-                            setLaprakLangkah((prev) => formatLangkahKerja(prev));
-                          }}
-                          className="paper-input text-xs font-mono leading-relaxed"
-                          placeholder="- Menyiapkan kode program pada editor&#10;- Melakukan pengujian input data&#10;- Mengamati hasil keluaran program"
-                        />
-                        <p className="text-[11px] text-slate-500">
-                          * Semua baris akan selalu diawali tanda strip (<code>-</code>) sesuai format resmi.
-                        </p>
-                      </div>
-
-                      {/* 3. E. Analisis Praktikum (Teknis & AI-Generated) */}
-                      <div className="p-4 rounded-lg bg-white border border-slate-200 shadow-2xs space-y-2.5">
-                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                          <div>
-                            <div className="flex items-center space-x-2">
-                              <label className="paper-label text-slate-800 text-xs font-bold">
-                                E. Analisis Praktikum
-                              </label>
-                              <span className="text-[10px] text-blue-700 font-semibold bg-blue-50 px-2 py-0.2 rounded border border-blue-200">
-                                AI Generated / Teknis
-                              </span>
-                            </div>
-                            <span className="text-[10px] text-slate-500 block">
-                              Analisis teknis akademis logika algoritma kode, eksekusi runtime, dan luaran sistem.
-                            </span>
-                          </div>
-
-                          {/* Toggle Mode Manual vs AI */}
-                          <div className="flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-300 text-xs font-bold">
-                            <button
-                              type="button"
-                              onClick={() => setAnalisisMode("manual")}
-                              className={`px-2.5 py-1 rounded transition-all ${
-                                analisisMode === "manual"
-                                  ? "bg-white text-slate-900 shadow-xs"
-                                  : "text-slate-500 hover:text-slate-900"
-                              }`}
-                            >
-                              Input Manual
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setAnalisisMode("ai");
-                                runGenerateAnalisisAI();
-                              }}
-                              className={`px-2.5 py-1 rounded transition-all flex items-center space-x-1 ${
-                                analisisMode === "ai"
-                                  ? "bg-[#002b66] text-white shadow-xs"
-                                  : "text-slate-500 hover:text-slate-900"
-                              }`}
-                            >
-                              <Sparkles className="w-3 h-3 text-amber-300" />
-                              <span>Generate AI</span>
-                            </button>
-                          </div>
-                        </div>
-
-                        {analisisMode === "ai" && (
-                          <div className="flex items-center justify-between p-2.5 bg-blue-50/70 border border-blue-200 rounded-lg text-xs text-[#002b66]">
-                            <span>
-                              {generatingAnalisis
-                                ? "AI sedang menyusun analisis teknis mendalam dari observasi kode & luaran terminal..."
-                                : "Analisis teknis berhasil disusun secara otomatis oleh AI."}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={runGenerateAnalisisAI}
-                              disabled={generatingAnalisis}
-                              className="btn-ai-sparkle py-1 px-3 text-[11px] font-bold shrink-0 ml-2"
-                            >
-                              <Sparkles className={`w-3 h-3 text-amber-300 ${generatingAnalisis ? "animate-spin" : ""}`} />
-                              <span>{generatingAnalisis ? "Menyusun..." : "Generate Ulang"}</span>
-                            </button>
-                          </div>
-                        )}
-
-                        <textarea
-                          rows={4}
-                          value={laprakAnalisis}
-                          onChange={(e) => {
-                            setLaprakAnalisis(e.target.value);
-                            setLaprakApproved(false);
-                          }}
-                          className="paper-input text-xs leading-relaxed text-justify"
-                          placeholder="Analisis teknis alur logika kode, modularitas fungsi, dan hasil keluaran terminal..."
+                          placeholder={`Berikut merupakan hasil dan langkah-langkah implementasi praktikum pada materi ${materi || "modul ini"}:`}
                         />
                       </div>
 
-                      {/* 4. F. Ulasan Praktikum (Input Manual Mahasiswa - 5 Pilar Refleksi) */}
-                      <div className="p-4 rounded-lg bg-white border border-slate-200 shadow-2xs space-y-2.5">
-                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                          <div>
-                            <div className="flex items-center space-x-2">
-                              <label className="paper-label text-slate-800 text-xs font-bold">
-                                F. Ulasan Praktikum
-                              </label>
-                              <span className="text-[10px] text-emerald-800 font-semibold bg-emerald-50 px-2 py-0.2 rounded border border-emerald-200">
-                                Input Manual Mahasiswa (Wajib)
-                              </span>
-                            </div>
-                            <span className="text-[10px] text-slate-500 block">
-                              Refleksi personal mahasiswa mencakup 5 Pilar: Pembelajaran, Kendala, Solusi, Hasil, dan Temuan.
-                            </span>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setLaprakUlasan(getDefaultUlasan(praktikum.nama, mingguKe, materi));
-                              setLaprakApproved(false);
-                            }}
-                            className="text-[11px] font-bold text-slate-600 hover:text-[#002b66] border border-slate-200 px-2.5 py-1 rounded-lg bg-slate-50 hover:bg-slate-100 transition-colors self-start sm:self-auto"
-                            title="Gunakan template panduan 5 pilar resmi"
-                          >
-                            Template 5 Pilar
-                          </button>
-                        </div>
+                      {/* 1. Bagian Urutan Kode Program Laprak */}
+                      <OrderedCodeSection
+                        codes={laprakCodes}
+                        onChange={(newCodes) => {
+                          setLaprakCodes(newCodes);
+                          setLaprakApproved(false);
+                        }}
+                        label="Kode Program Praktikum (Kode Program 2.x)"
+                        sectionPrefix="2"
+                        defaultTemplate={getDefaultCodeTemplate(praktikum.nama, mingguKe, false)}
+                      />
 
-                        <textarea
-                          rows={6}
-                          value={laprakUlasan}
-                          onChange={(e) => {
-                            setLaprakUlasan(e.target.value);
-                            setLaprakApproved(false);
-                          }}
-                          className="paper-input text-xs leading-relaxed text-justify font-sans"
-                          placeholder="1. Pembelajaran: ...&#10;2. Kendala: ...&#10;3. Solusi: ...&#10;4. Hasil: ...&#10;5. Temuan: ..."
-                        />
-                        <div className="p-2.5 rounded-lg bg-amber-50/70 border border-amber-200 text-[11px] text-amber-900 space-y-0.5">
-                          <p className="font-bold">Panduan Rubrik SKOR 5 Ulasan Mahasiswa:</p>
-                          <p className="text-amber-800">
-                            Bagian ini diisi manual oleh mahasiswa. Pastikan menguraikan kendala riil yang dihadapi saat praktikum dan solusi teknis yang diambil agar mendapatkan skor maksimal.
+                      {/* 2. Bagian Urutan Gambar Screenshot Laprak */}
+                      <OrderedImageSection
+                        images={laprakImages}
+                        onChange={(newImgs) => {
+                          setLaprakImages(newImgs);
+                          setLaprakApproved(false);
+                        }}
+                        label="Tangkapan Layar & Pembahasan Eksekusi Program (Gambar 2.x)"
+                        sectionPrefix="2"
+                        praktikumNama={praktikum.nama}
+                        materi={materi}
+                        codes={laprakCodes}
+                        enableExplanation={true}
+                      />
+                    </div>
+
+                    {/* SUB-BAB 2.2: ULASAN PRAKTIKUM (5 PILAR REFLEKSI MAHASISWA) */}
+                    <div className="p-5 sm:p-6 rounded-2xl bg-white border border-slate-200 shadow-sm space-y-4">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-3 border-b border-slate-200 gap-2">
+                        <div>
+                          <div className="flex items-center space-x-2">
+                            <span className="px-2.5 py-0.5 rounded bg-[#002b66] text-amber-300 font-extrabold text-xs shadow-2xs">
+                              Sub-Bab 2.2
+                            </span>
+                            <h3 className="text-base font-extrabold text-slate-900">
+                              2.2 Ulasan Praktikum (5 Pilar Refleksi Mahasiswa)
+                            </h3>
+                          </div>
+                          <p className="text-xs text-slate-500 mt-0.5">
+                            Refleksi personal mahasiswa mencakup 5 Pilar: 1. Pembelajaran, 2. Kendala, 3. Solusi, 4. Hasil, dan 5. Temuan.
                           </p>
                         </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setLaprakUlasan(getDefaultUlasan(praktikum.nama, mingguKe, materi));
+                            setLaprakApproved(false);
+                          }}
+                          className="text-[11px] font-bold text-slate-600 hover:text-[#002b66] border border-slate-200 px-2.5 py-1.5 rounded-lg bg-slate-50 hover:bg-slate-100 transition-colors self-start sm:self-auto cursor-pointer"
+                          title="Gunakan template panduan 5 pilar resmi"
+                        >
+                          Template 5 Pilar
+                        </button>
+                      </div>
+
+                      <textarea
+                        rows={8}
+                        value={laprakUlasan}
+                        onChange={(e) => {
+                          setLaprakUlasan(e.target.value);
+                          setLaprakApproved(false);
+                        }}
+                        className="paper-input text-xs leading-relaxed text-justify font-sans"
+                        placeholder="1. Pembelajaran: ...&#10;2. Kendala: ...&#10;3. Solusi: ...&#10;4. Hasil: ...&#10;5. Temuan: ..."
+                      />
+                      <div className="p-3 rounded-xl bg-amber-50/70 border border-amber-200 text-xs text-amber-900 space-y-1">
+                        <p className="font-bold">Panduan Rubrik SKOR 5 Ulasan Mahasiswa:</p>
+                        <p className="text-amber-800 leading-relaxed">
+                          Uraikan kendala riil yang dihadapi saat praktikum (misal galat sintaks, tipe data, konfigurasi pustaka/interpreter) dan solusi teknis konkret yang diambil agar mendapatkan skor maksimal.
+                        </p>
                       </div>
                     </div>
 
@@ -3151,6 +3055,7 @@ export function ReportWizard({
                 tanggal={tanggal}
                 pretestImages={pretestImages}
                 pretestQ={pretestQ}
+                laprakIntro={laprakIntro}
                 laprakCodes={laprakCodes}
                 laprakImages={laprakImages}
                 laprakBahan={laprakBahan}

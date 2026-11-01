@@ -366,27 +366,100 @@ def set_table_width_exact_cm(table, width_cm=14.0, left_indent_cm=0.5):
             tcW.set(qn('w:type'), 'dxa')
             tcW.set(qn('w:w'), str(width_dxa))
 
-def create_code_table(doc, code_text, width_cm=14.0, left_indent_cm=0.5):
+def create_code_table(doc, code_text, title=None, width_cm=14.0, left_indent_cm=0.5):
     """
-    Creates an independent 1x1 table grid for code snippet with exact width (14.0 cm),
-    aligned to left with 0.5 cm indent, with Courier New 10pt font.
+    Creates a code block table with line numbers on the left (2 columns),
+    outer box border (Table Grid with no inside borders), Courier New font,
+    exact width (14.0 cm), and optional centered title (e.g. 'Kode Program 2.1 ...').
     """
-    table = doc.add_table(rows=1, cols=1)
+    if title:
+        p_title = doc.add_paragraph()
+        p_title.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        p_title.paragraph_format.space_before = Pt(8)
+        p_title.paragraph_format.space_after = Pt(3)
+        p_title.paragraph_format.keep_with_next = True
+        r_title = p_title.add_run(title)
+        format_font(r_title, size=11, name="Calibri", bold=True)
+
+    lines = str(code_text or "").splitlines()
+    if not lines:
+        lines = [""]
+
+    table = doc.add_table(rows=len(lines), cols=2)
     table.style = 'Table Grid'
-    set_table_width_exact_cm(table, width_cm=width_cm, left_indent_cm=left_indent_cm)
-    cell = table.cell(0, 0)
-    p = cell.paragraphs[0]
-    p.paragraph_format.space_before = Pt(2)
-    p.paragraph_format.space_after = Pt(2)
-    p.paragraph_format.line_spacing = 1.0
-    run = p.add_run(code_text)
-    run.font.name = 'Courier New'
-    run.font.size = Pt(10.0)
-    rPr = run._r.get_or_add_rPr()
-    rFonts = rPr.get_or_add_rFonts()
-    rFonts.set(qn('w:ascii'), 'Courier New')
-    rFonts.set(qn('w:hAnsi'), 'Courier New')
-    rFonts.set(qn('w:cs'), 'Courier New')
+    table.alignment = WD_TABLE_ALIGNMENT.CENTER
+
+    # Outer box border only (top, left, bottom, right), no insideH or insideV
+    tblPr = table._tbl.tblPr
+    tblBorders = OxmlElement('w:tblBorders')
+    for b_name in ['top', 'left', 'bottom', 'right']:
+        b = OxmlElement(f'w:{b_name}')
+        b.set(qn('w:val'), 'single')
+        b.set(qn('w:sz'), '4')
+        b.set(qn('w:space'), '0')
+        b.set(qn('w:color'), '000000')
+        tblBorders.append(b)
+    for b_name in ['insideH', 'insideV']:
+        b = OxmlElement(f'w:{b_name}')
+        b.set(qn('w:val'), 'none')
+        tblBorders.append(b)
+    tblPr.append(tblBorders)
+
+    col0_w_dxa = int((0.85 / 2.54) * 1440)
+    col1_w_dxa = int(((width_cm - 0.85) / 2.54) * 1440)
+    total_dxa = col0_w_dxa + col1_w_dxa
+
+    tblW = OxmlElement('w:tblW')
+    tblW.set(qn('w:type'), 'dxa')
+    tblW.set(qn('w:w'), str(total_dxa))
+    tblPr.append(tblW)
+
+    if left_indent_cm is not None:
+        indent_dxa = int((left_indent_cm / 2.54) * 1440)
+        tblInd = OxmlElement('w:tblInd')
+        tblInd.set(qn('w:type'), 'dxa')
+        tblInd.set(qn('w:w'), str(indent_dxa))
+        tblPr.append(tblInd)
+
+    for idx, line_text in enumerate(lines, 1):
+        row = table.rows[idx - 1]
+        trPr = row._tr.get_or_add_trPr()
+        trPr.append(OxmlElement('w:cantSplit'))
+        
+        # Col 0: Line number
+        c0 = row.cells[0]
+        c0.width = Inches(0.85 / 2.54)
+        tcPr0 = c0._tc.get_or_add_tcPr()
+        tcW0 = OxmlElement('w:tcW')
+        tcW0.set(qn('w:type'), 'dxa')
+        tcW0.set(qn('w:w'), str(col0_w_dxa))
+        tcPr0.append(tcW0)
+        
+        p0 = c0.paragraphs[0]
+        p0.alignment = WD_ALIGN_PARAGRAPH.LEFT
+        p0.paragraph_format.space_before = Pt(0.5)
+        p0.paragraph_format.space_after = Pt(0.5)
+        p0.paragraph_format.line_spacing = 1.0
+        r0 = p0.add_run(str(idx))
+        format_font(r0, size=9.5, name="Courier New")
+        
+        # Col 1: Code line
+        c1 = row.cells[1]
+        c1.width = Inches((width_cm - 0.85) / 2.54)
+        tcPr1 = c1._tc.get_or_add_tcPr()
+        tcW1 = OxmlElement('w:tcW')
+        tcW1.set(qn('w:type'), 'dxa')
+        tcW1.set(qn('w:w'), str(col1_w_dxa))
+        tcPr1.append(tcW1)
+        
+        p1 = c1.paragraphs[0]
+        p1.alignment = WD_ALIGN_PARAGRAPH.LEFT
+        p1.paragraph_format.space_before = Pt(0.5)
+        p1.paragraph_format.space_after = Pt(0.5)
+        p1.paragraph_format.line_spacing = 1.0
+        r1 = p1.add_run(line_text if line_text else " ")
+        format_font(r1, size=9.5, name="Courier New")
+
     return table
 
 def clean_question_text(q_item):
@@ -420,11 +493,14 @@ def clean_step_line(line):
 
 def clean_caption_text(cap):
     """
-    Strips unwanted '#1', '#2', '# 1' tokens and normalizes whitespace.
+    Strips unwanted '#1', '#2', 'Gambar X.Y:', 'Kode Program X.Y:', and normalizes whitespace.
     """
     if not cap:
         return ""
-    c = re.sub(r'#\s*\d+', '', str(cap)).strip()
+    c = str(cap).strip()
+    c = re.sub(r'#\s*\d+', '', c).strip()
+    c = re.sub(r'^(?:Gambar|Tabel|Kode Program|Tabel Kode)\s*\d+[\.\d]*\s*[:.-]?\s*', '', c, flags=re.IGNORECASE).strip()
+    c = re.sub(r'^\s*[:.-]\s*', '', c).strip()
     c = re.sub(r'\s{2,}', ' ', c).strip()
     return c
 
@@ -594,26 +670,28 @@ def generate_report(user_input):
         format_font(run2, size=11, name="Calibri", bold=True)
         doc.paragraphs[2].alignment = WD_ALIGN_PARAGRAPH.CENTER
 
-    # Paragraph 3: Nama Praktikum
+    # Paragraph 3: Nama Praktikum (Huruf Kapital Penuh)
     if len(doc.paragraphs) > 3:
         doc.paragraphs[3].text = ""
-        run3 = doc.paragraphs[3].add_run(nama_laporan.title())
+        run3 = doc.paragraphs[3].add_run(nama_laporan.upper())
         format_font(run3, size=11, name="Calibri", bold=True)
         doc.paragraphs[3].alignment = WD_ALIGN_PARAGRAPH.CENTER
 
-    # Paragraph 4: Materi
+    # Paragraph 4: Materi (Format MATERI \n [JUDUL MATERI])
     if len(doc.paragraphs) > 4:
         doc.paragraphs[4].text = ""
         clean_materi = re.sub(r'^(?:praktikum\s*\d+\s*:\s*|minggu\s*\d+\s*:\s*)+', '', materi, flags=re.IGNORECASE).strip()
-        run4 = doc.paragraphs[4].add_run(materi.upper())
-        format_font(run4, size=11, name="Calibri", bold=True)
+        run4_label = doc.paragraphs[4].add_run("MATERI\n")
+        format_font(run4_label, size=11, name="Calibri", bold=True)
+        run4_val = doc.paragraphs[4].add_run(clean_materi.upper())
+        format_font(run4_val, size=11, name="Calibri", bold=True)
         doc.paragraphs[4].alignment = WD_ALIGN_PARAGRAPH.CENTER
 
-    # Paragraph 5: Jadwal / Tempat (Pencegahan Teks Duplikat & Double Jam)
+    # Paragraph 5: Jadwal / Tempat (Pencegahan Teks Duplikat & Format Slot Jam)
     if len(doc.paragraphs) > 5:
         doc.paragraphs[5].text = ""
         cover_jadwal = format_cover_jadwal(tanggal, tempat)
-        run5 = doc.paragraphs[5].add_run(cover_jadwal)
+        run5 = doc.paragraphs[5].add_run(cover_jadwal.upper())
         format_font(run5, size=11, name="Calibri", bold=True)
         doc.paragraphs[5].alignment = WD_ALIGN_PARAGRAPH.CENTER
 
@@ -654,100 +732,38 @@ def generate_report(user_input):
             doc.paragraphs[idx_p].alignment = WD_ALIGN_PARAGRAPH.CENTER
 
     # =========================================================================
-    # B. PRETEST
+    # B. BAB I: PRE TEST
     # - Judul "Pre Test": Calibri 11 Bold, Level 1 (Indent 0)
-    # - Pertanyaan: Calibri 11 TIDAK BOLD, Level 2 (Indent 0.5 cm)
-    # - "LAMPIRAN" dan "Lampiran A, B, dan C": TIDAK BOLD
-    # - 1 Gambar = 1 Halaman Lampiran Rapi
+    # - Pertanyaan A, B, C... jika diisi
+    # - Header "LAMPIRAN" & "Lampiran A, B, dan C"
+    # - Gambar lembar jawaban pretest (pretest_images)
     # =========================================================================
     if len(doc.paragraphs) > 27:
         doc.paragraphs[27].text = ""
+        pPr = doc.paragraphs[27]._p.pPr
+        if pPr is not None:
+            numPr = pPr.find(qn('w:numPr'))
+            if numPr is not None:
+                pPr.remove(numPr)
         doc.paragraphs[27].paragraph_format.left_indent = Cm(0)
         doc.paragraphs[27].paragraph_format.right_indent = Cm(0)
         doc.paragraphs[27].paragraph_format.first_line_indent = Cm(0)
+        doc.paragraphs[27].paragraph_format.space_before = Pt(6)
+        doc.paragraphs[27].paragraph_format.space_after = Pt(4)
         run_pt_title = doc.paragraphs[27].add_run("Pre Test")
         format_font(run_pt_title, size=11, name="Calibri", bold=True)
         doc.paragraphs[27].alignment = WD_ALIGN_PARAGRAPH.LEFT
 
-    pretest_q_raw = user_input.get('pretest_q') or user_input.get('pretestQ') or ""
-    raw_lines = [q.strip() for q in str(pretest_q_raw).split("\n") if q.strip()]
-    if not raw_lines:
-        raw_lines = [
-            "Jelaskan tujuan dari praktikum ini.",
-            "Sebutkan konsep dasar yang digunakan."
-        ]
+    # Bersihkan paragraf lama template (p28..p34)
+    for i in range(28, min(35, len(doc.paragraphs))):
+        doc.paragraphs[i].text = ""
+        pPr = doc.paragraphs[i]._p.pPr
+        if pPr is not None:
+            numPr = pPr.find(qn('w:numPr'))
+            if numPr is not None:
+                pPr.remove(numPr)
 
-    # Format penomoran soal hanya menggunakan abjad kapital A., B., C.
-    q_formatted = []
-    for idx_q, q_item in enumerate(raw_lines):
-        letter = chr(65 + idx_q) if idx_q < 26 else f"Q{idx_q+1}"
-        cleaned = clean_question_text(q_item)
-        q_formatted.append(f"{letter}. {cleaned}")
-
-    # Bersihkan placeholder lama pertanyaan di template (p29..p32)
-    # serta hilangkan numPr bawaan template agar Word tidak menambahkan list A., B. otomatis
-    for i in [29, 30, 31, 32]:
-        if len(doc.paragraphs) > i:
-            doc.paragraphs[i].text = ""
-            pPr = doc.paragraphs[i]._p.pPr
-            if pPr is not None:
-                numPr = pPr.find(qn('w:numPr'))
-                if numPr is not None:
-                    pPr.remove(numPr)
-
-    # Isi pertanyaan Pretest (Calibri 11 TIDAK BOLD, Level 2 Indent 0.5 cm)
-    if len(doc.paragraphs) > 29 and q_formatted:
-        doc.paragraphs[29].text = ""
-        doc.paragraphs[29].paragraph_format.left_indent = Cm(0.5)
-        doc.paragraphs[29].paragraph_format.right_indent = Cm(0)
-        doc.paragraphs[29].paragraph_format.first_line_indent = Cm(0)
-        doc.paragraphs[29].paragraph_format.space_before = Pt(2)
-        doc.paragraphs[29].paragraph_format.space_after = Pt(2)
-        r_q0 = doc.paragraphs[29].add_run(q_formatted[0])
-        format_font(r_q0, size=11, name="Calibri", bold=False)
-        doc.paragraphs[29].alignment = WD_ALIGN_PARAGRAPH.LEFT
-
-        for q_idx, q_text in enumerate(q_formatted[1:], start=1):
-            target_slot = 29 + q_idx
-            if target_slot < 33 and len(doc.paragraphs) > target_slot:
-                doc.paragraphs[target_slot].text = ""
-                doc.paragraphs[target_slot].paragraph_format.left_indent = Cm(0.5)
-                doc.paragraphs[target_slot].paragraph_format.right_indent = Cm(0)
-                doc.paragraphs[target_slot].paragraph_format.first_line_indent = Cm(0)
-                doc.paragraphs[target_slot].paragraph_format.space_before = Pt(2)
-                doc.paragraphs[target_slot].paragraph_format.space_after = Pt(2)
-                r_qk = doc.paragraphs[target_slot].add_run(q_text)
-                format_font(r_qk, size=11, name="Calibri", bold=False)
-                doc.paragraphs[target_slot].alignment = WD_ALIGN_PARAGRAPH.LEFT
-            else:
-                p_extra_q = doc.paragraphs[33].insert_paragraph_before()
-                p_extra_q.paragraph_format.left_indent = Cm(0.5)
-                p_extra_q.paragraph_format.right_indent = Cm(0)
-                p_extra_q.paragraph_format.first_line_indent = Cm(0)
-                p_extra_q.paragraph_format.space_before = Pt(2)
-                p_extra_q.paragraph_format.space_after = Pt(2)
-                r_qk = p_extra_q.add_run(q_text)
-                format_font(r_qk, size=11, name="Calibri", bold=False)
-                p_extra_q.alignment = WD_ALIGN_PARAGRAPH.LEFT
-
-    # Header LAMPIRAN & Lampiran A, B, dan C (TIDAK BOLD, Calibri 11)
-    if len(doc.paragraphs) > 33:
-        doc.paragraphs[33].text = ""
-        doc.paragraphs[33].paragraph_format.space_before = Pt(12)
-        doc.paragraphs[33].paragraph_format.space_after = Pt(2)
-        r_lamp = doc.paragraphs[33].add_run("LAMPIRAN")
-        format_font(r_lamp, size=11, name="Calibri", bold=False)
-        doc.paragraphs[33].alignment = WD_ALIGN_PARAGRAPH.CENTER
-
-    if len(doc.paragraphs) > 34:
-        doc.paragraphs[34].text = ""
-        doc.paragraphs[34].paragraph_format.space_before = Pt(2)
-        doc.paragraphs[34].paragraph_format.space_after = Pt(6)
-        r_lamp_sub = doc.paragraphs[34].add_run("Lampiran A, B, dan C")
-        format_font(r_lamp_sub, size=11, name="Calibri", bold=False, italic=True)
-        doc.paragraphs[34].alignment = WD_ALIGN_PARAGRAPH.CENTER
-
-    # Hapus seluruh tabel lama template dan seluruh paragraf legacy template (>= 35)
+    # Hapus seluruh tabel lama template dan paragraf legacy template (>= 35)
     for tbl in list(doc.tables):
         tbl._element.getparent().remove(tbl._element)
 
@@ -755,38 +771,116 @@ def generate_report(user_input):
         p_rem = doc.paragraphs[-1]
         p_rem._element.getparent().remove(p_rem._element)
 
-    # Masukkan Gambar Pretest (1 Gambar = 1 Halaman Lampiran Rapi)
+    # Ambil pertanyaan Pretest
+    pretest_q_raw = user_input.get('pretest_q') or user_input.get('pretestQ') or ""
+    raw_lines = [q.strip() for q in str(pretest_q_raw).split("\n") if q.strip()]
+
+    # Tulis pertanyaan Pretest (A., B., C., ...)
+    letters_used = []
+    p_cur_idx = 28
+    for idx_q, q_item in enumerate(raw_lines):
+        letter = chr(65 + idx_q) if idx_q < 26 else f"Q{idx_q+1}"
+        letters_used.append(letter)
+        cleaned = clean_question_text(q_item)
+        p_q = doc.paragraphs[p_cur_idx] if len(doc.paragraphs) > p_cur_idx else doc.add_paragraph()
+        p_cur_idx += 1
+        p_q.text = ""
+        p_q.paragraph_format.left_indent = Cm(0.5)
+        p_q.paragraph_format.right_indent = Cm(0)
+        p_q.paragraph_format.first_line_indent = Cm(0)
+        p_q.paragraph_format.space_before = Pt(2)
+        p_q.paragraph_format.space_after = Pt(2)
+        p_q.paragraph_format.line_spacing = 1.15
+        r_qk = p_q.add_run(f"{letter}. {cleaned}")
+        format_font(r_qk, size=11, name="Calibri", bold=False)
+
     if pretest_images:
-        for idx_pi, p_img in enumerate(pretest_images):
-            if idx_pi > 0:
-                p_pb_lamp = doc.add_paragraph()
-                p_pb_lamp.paragraph_format.space_before = Pt(0)
-                p_pb_lamp.paragraph_format.space_after = Pt(0)
-                p_pb_lamp.add_run().add_break(WD_BREAK.PAGE)
+        # Tampilkan Sub-header LAMPIRAN jika ada pertanyaan
+        if raw_lines:
+            p_lamp_title = doc.paragraphs[p_cur_idx] if len(doc.paragraphs) > p_cur_idx else doc.add_paragraph()
+            p_cur_idx += 1
+            p_lamp_title.text = ""
+            p_lamp_title.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            p_lamp_title.paragraph_format.left_indent = Cm(0)
+            p_lamp_title.paragraph_format.space_before = Pt(6)
+            p_lamp_title.paragraph_format.space_after = Pt(1)
+            r_lt = p_lamp_title.add_run("LAMPIRAN")
+            format_font(r_lt, size=11, name="Calibri", bold=False)
 
-            p_img_box = doc.add_paragraph()
-            p_img_box.paragraph_format.keep_with_next = True
-            insert_image_proportional(p_img_box, p_img["path"], max_w_in=5.5, max_h_in=6.6)
+            p_lamp_sub = doc.paragraphs[p_cur_idx] if len(doc.paragraphs) > p_cur_idx else doc.add_paragraph()
+            p_cur_idx += 1
+            p_lamp_sub.text = ""
+            p_lamp_sub.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            p_lamp_sub.paragraph_format.left_indent = Cm(0)
+            p_lamp_sub.paragraph_format.space_before = Pt(0)
+            p_lamp_sub.paragraph_format.space_after = Pt(6)
+            if len(letters_used) == 1:
+                lamp_label = f"Lampiran {letters_used[0]}"
+            elif len(letters_used) == 2:
+                lamp_label = f"Lampiran {letters_used[0]} dan {letters_used[1]}"
+            else:
+                lamp_label = f"Lampiran {', '.join(letters_used[:-1])}, dan {letters_used[-1]}"
+            r_ls = p_lamp_sub.add_run(lamp_label)
+            format_font(r_ls, size=10, name="Calibri", italic=True)
 
-            p_cap_box = doc.add_paragraph()
-            p_cap_box.alignment = WD_ALIGN_PARAGRAPH.CENTER
-            p_cap_box.paragraph_format.space_before = Pt(2)
-            p_cap_box.paragraph_format.space_after = Pt(6)
-            clean_c = clean_caption_text(p_img["caption"])
-            cap_text = clean_c if clean_c else f"Jawaban PreTest Lembar {idx_pi+1}"
-            r_cap = p_cap_box.add_run(f"Gambar 1.{idx_pi+1}: {cap_text}")
-            format_font(r_cap, size=10, name="Calibri", italic=True)
+        # Gambar lembar pretest pertama di Halaman 2
+        p_img_box = doc.paragraphs[p_cur_idx] if len(doc.paragraphs) > p_cur_idx else doc.add_paragraph()
+        p_cur_idx += 1
+        p_img_box.paragraph_format.left_indent = Cm(0)
+        p_img_box.paragraph_format.space_before = Pt(4)
+        p_img_box.paragraph_format.space_after = Pt(4)
+        p_img_box.paragraph_format.keep_with_next = True
+        # Jika ada pertanyaan di atas, batasi tinggi agar tetap 1 halaman
+        max_h = 5.0 if raw_lines else 6.8
+        insert_image_proportional(p_img_box, pretest_images[0]["path"], max_w_in=5.8, max_h_in=max_h)
+
+        p_cap_box = doc.paragraphs[p_cur_idx] if len(doc.paragraphs) > p_cur_idx else doc.add_paragraph()
+        p_cur_idx += 1
+        p_cap_box.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        p_cap_box.paragraph_format.space_before = Pt(2)
+        p_cap_box.paragraph_format.space_after = Pt(6)
+        clean_c = clean_caption_text(pretest_images[0].get("caption", ""))
+        cap_text = clean_c if clean_c else "Jawaban PreTest Lembar 1"
+        r_cap = p_cap_box.add_run(f"Gambar 1.1: {cap_text}")
+        format_font(r_cap, size=10, name="Calibri", italic=True)
+
+        # Jika ada lembar tambahan (gambar ke-2 dst):
+        for idx_pi, p_img in enumerate(pretest_images[1:], start=2):
+            p_pb_lamp = doc.add_paragraph()
+            p_pb_lamp.paragraph_format.space_before = Pt(0)
+            p_pb_lamp.paragraph_format.space_after = Pt(0)
+            p_pb_lamp.add_run().add_break(WD_BREAK.PAGE)
+
+            p_extra_box = doc.add_paragraph()
+            p_extra_box.paragraph_format.keep_with_next = True
+            insert_image_proportional(p_extra_box, p_img["path"], max_w_in=5.8, max_h_in=6.8)
+
+            p_extra_cap = doc.add_paragraph()
+            p_extra_cap.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            p_extra_cap.paragraph_format.space_before = Pt(2)
+            p_extra_cap.paragraph_format.space_after = Pt(6)
+            clean_c2 = clean_caption_text(p_img.get("caption", ""))
+            cap_text2 = clean_c2 if clean_c2 else f"Jawaban PreTest Lembar {idx_pi}"
+            r_cap2 = p_extra_cap.add_run(f"Gambar 1.{idx_pi}: {cap_text2}")
+            format_font(r_cap2, size=10, name="Calibri", italic=True)
+
+        # Bersihkan sisa paragraf template di range awal jika ada
+        for i in range(p_cur_idx, min(35, len(doc.paragraphs))):
+            doc.paragraphs[i].text = ""
 
     # =========================================================================
-    # C. LAPRAK (Hasil Praktikum)
+    # C. BAB II: HASIL PRAKTIKUM
     # - Level 1: II. Hasil Praktikum (Calibri 11 Bold, left_indent = 0)
-    # - Level 2: Sub-bab A..F (Calibri 11 Bold, left_indent = 0.5 cm)
-    #   A. Alat dan Bahan (Bullet '-' left_indent = 1.0 cm, hanging -0.4 cm)
-    #   B. Langkah Kerja (Bullet '-' left_indent = 1.0 cm, hanging -0.4 cm)
-    #   C. Implementasi Kode Program (Tabel 14.0 cm, left_indent = 0.5 cm)
-    #   D. Implementasi Screenshot (Gambar & Caption terpusat, pembahasan indent 0.5 cm)
-    #   E. Analisis Praktikum (Paragraf clean justify, indent 0.5 cm, first_line 0.75 cm)
-    #   F. Ulasan Praktikum (5 Pilar ulasan terstruktur, indent 0.5 cm)
+    # - Level 2: 2.1 Hasil Praktikum (Calibri 11 Bold, left_indent = 0.5 cm)
+    #   - Intro langkah kerja / implementasi
+    #   - Interleaving Kode Program & Screenshot Evaluasi:
+    #       Kode Program 2.{c_idx} {title}
+    #       Tabel Kode 2 Kolom Bernomor Baris
+    #       Penjelasan Kode Program
+    #       Gambar 2.{l_idx} {caption}
+    #       Pembahasan Screenshot & Luaran Terminal
+    # - Level 2: 2.2 Ulasan Praktikum (Calibri 11 Bold, left_indent = 0.5 cm)
+    #   - Paragraf Ulasan Praktikum (5 Pilar atau refleksi humanized)
     # =========================================================================
     pb_lap = doc.add_paragraph()
     pb_lap.paragraph_format.space_before = Pt(0)
@@ -797,163 +891,93 @@ def generate_report(user_input):
     p_hp.paragraph_format.left_indent = Cm(0)
     p_hp.paragraph_format.space_before = Pt(6)
     p_hp.paragraph_format.space_after = Pt(4)
-    r_hp = p_hp.add_run("II.  Hasil Praktikum")
+    r_hp = p_hp.add_run("II. Hasil Praktikum")
     format_font(r_hp, size=11, name="Calibri", bold=True)
 
-    # A. Alat dan Bahan (Level 2: Indent 0.5 cm)
-    p_ab_h = doc.add_paragraph()
-    p_ab_h.paragraph_format.left_indent = Cm(0.5)
-    p_ab_h.paragraph_format.space_before = Pt(6)
-    p_ab_h.paragraph_format.space_after = Pt(2)
-    r_ab_h = p_ab_h.add_run("A. Alat dan Bahan")
-    format_font(r_ab_h, size=11, name="Calibri", bold=True)
+    # Sub-bab 2.1 Hasil Praktikum
+    p_sub21 = doc.add_paragraph()
+    p_sub21.paragraph_format.left_indent = Cm(0.5)
+    p_sub21.paragraph_format.space_before = Pt(6)
+    p_sub21.paragraph_format.space_after = Pt(3)
+    r_sub21 = p_sub21.add_run("2.1 Hasil Praktikum")
+    format_font(r_sub21, size=11, name="Calibri", bold=True)
 
-    laprak_bahan_raw = user_input.get('laprak_bahan') or user_input.get('laprakBahan')
-    bahan_list = parse_bahan_list(laprak_bahan_raw, get_dynamic_default_tools(nama_laporan, materi))
+    laprak_intro_raw = user_input.get('laprak_intro') or user_input.get('laprakIntro') or ""
+    intro_p_text = str(laprak_intro_raw).strip() or f"Berikut merupakan hasil dan langkah-langkah implementasi praktikum pada materi {materi.strip()}:"
+    add_clean_justified_paragraphs(doc, intro_p_text, space_before=Pt(2), space_after=Pt(4), left_indent=Cm(0.5), first_line_indent=Cm(0.75))
 
-    for clean_b in bahan_list:
-        p_b = doc.add_paragraph()
-        p_b.paragraph_format.left_indent = Cm(1.0)
-        p_b.paragraph_format.first_line_indent = Cm(-0.4)
-        p_b.paragraph_format.space_before = Pt(1)
-        p_b.paragraph_format.space_after = Pt(1.5)
-        p_b.paragraph_format.line_spacing = 1.15
-        r_b = p_b.add_run(f"- {clean_b}")
-        format_font(r_b, size=11, name="Calibri")
-
-    # B. Langkah Kerja (Level 2: Indent 0.5 cm)
-    p_lk_h = doc.add_paragraph()
-    p_lk_h.paragraph_format.left_indent = Cm(0.5)
-    p_lk_h.paragraph_format.space_before = Pt(8)
-    p_lk_h.paragraph_format.space_after = Pt(2)
-    r_lk_h = p_lk_h.add_run("B. Langkah Kerja")
-    format_font(r_lk_h, size=11, name="Calibri", bold=True)
-
-    laprak_langkah_raw = user_input.get('laprak_langkah') or user_input.get('laprakLangkah')
-    if isinstance(laprak_langkah_raw, str):
-        s = laprak_langkah_raw.strip()
-        if s.startswith("[") and s.endswith("]"):
-            try:
-                laprak_langkah_raw = json.loads(s)
-            except Exception:
-                pass
-    langkah_list = []
-    if laprak_langkah_raw:
-        if isinstance(laprak_langkah_raw, list):
-            langkah_list = [clean_step_line(s) for s in laprak_langkah_raw if clean_step_line(s)]
-        else:
-            langkah_list = [clean_step_line(s) for s in str(laprak_langkah_raw).split("\n") if clean_step_line(s)]
-    if not langkah_list:
-        langkah_list = [
-            "- Menyiapkan program C++ untuk menerima input data.",
-            "- Melakukan kompilasi dan pengujian algoritma.",
-            "- Mengamati dan mencatat hasil eksekusi program."
-        ]
-
-    for l_item in langkah_list:
-        p_l = doc.add_paragraph()
-        p_l.paragraph_format.left_indent = Cm(1.0)
-        p_l.paragraph_format.first_line_indent = Cm(-0.4)
-        p_l.paragraph_format.space_before = Pt(1)
-        p_l.paragraph_format.space_after = Pt(1.5)
-        p_l.paragraph_format.line_spacing = 1.15
-        r_l = p_l.add_run(l_item)
-        format_font(r_l, size=11, name="Calibri")
-
-    # C. Implementasi Kode Program (Level 2: Indent 0.5 cm)
-    p_kp_h = doc.add_paragraph()
-    p_kp_h.paragraph_format.left_indent = Cm(0.5)
-    p_kp_h.paragraph_format.space_before = Pt(8)
-    p_kp_h.paragraph_format.space_after = Pt(2)
-    r_kp_h = p_kp_h.add_run("C. Implementasi Kode Program")
-    format_font(r_kp_h, size=11, name="Calibri", bold=True)
-
+    # 1. Render Seluruh Kode Program Praktikum
     if laprak_codes:
         for c_idx, c_item in enumerate(laprak_codes, start=1):
-            p_code_title = doc.add_paragraph()
-            p_code_title.paragraph_format.left_indent = Cm(0.5)
-            p_code_title.paragraph_format.space_before = Pt(6)
-            p_code_title.paragraph_format.space_after = Pt(2)
-            p_code_title.paragraph_format.keep_with_next = True
-            r_ct = p_code_title.add_run(f"Tabel Kode 2.{c_idx}: {c_item.get('title', f'Program {c_idx}')}")
+            c_title = c_item.get("title", f"Program {c_idx}")
+            clean_title = clean_caption_text(c_title) or f"Program {c_idx}"
+
+            p_ct = doc.add_paragraph()
+            p_ct.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            p_ct.paragraph_format.space_before = Pt(8)
+            p_ct.paragraph_format.space_after = Pt(3)
+            p_ct.paragraph_format.keep_with_next = True
+            r_ct = p_ct.add_run(f"Kode Program 2.{c_idx} {clean_title}")
             format_font(r_ct, size=11, name="Calibri", bold=True)
 
-            # Tabel Kode Lebar Konsisten Tepat 14.0 cm terindentasi 0.5 cm
             create_code_table(doc, c_item.get("code", ""), width_cm=14.0, left_indent_cm=0.5)
 
-    # D. Implementasi Screenshot (Level 2: Indent 0.5 cm)
-    p_is_h = doc.add_paragraph()
-    p_is_h.paragraph_format.left_indent = Cm(0.5)
-    p_is_h.paragraph_format.space_before = Pt(10)
-    p_is_h.paragraph_format.space_after = Pt(2)
-    r_is_h = p_is_h.add_run("D. Implementasi Screenshot")
-    format_font(r_is_h, size=11, name="Calibri", bold=True)
+            c_desc = str(c_item.get("description") or "").strip()
+            if c_desc:
+                add_clean_justified_paragraphs(doc, c_desc, space_before=Pt(3), space_after=Pt(4), left_indent=Cm(0.5), first_line_indent=Cm(0.75))
 
+    # 2. Render Seluruh Tangkapan Layar & Pembahasan Output Praktikum
     if laprak_images:
         for l_idx, l_img in enumerate(laprak_images, start=1):
             p_img_l = doc.add_paragraph()
             p_img_l.paragraph_format.keep_with_next = True
+            p_img_l.paragraph_format.space_before = Pt(6)
+            p_img_l.paragraph_format.space_after = Pt(2)
             insert_image_proportional(p_img_l, l_img["path"], max_w_in=5.5, max_h_in=4.8)
 
             p_cap_l = doc.add_paragraph()
             p_cap_l.alignment = WD_ALIGN_PARAGRAPH.CENTER
             p_cap_l.paragraph_format.space_before = Pt(2)
-            p_cap_l.paragraph_format.space_after = Pt(3)
+            p_cap_l.paragraph_format.space_after = Pt(4)
             p_cap_l.paragraph_format.keep_with_next = True
             clean_c = clean_caption_text(l_img.get("caption", ""))
             cap_l = clean_c if clean_c else f"Hasil Eksekusi Program {l_idx}"
-            r_cap_l = p_cap_l.add_run(f"Gambar 2.{l_idx}: {cap_l}")
+            r_cap_l = p_cap_l.add_run(f"Gambar 2.{l_idx} {cap_l}")
             format_font(r_cap_l, size=10, name="Calibri", italic=True)
 
-            # Pembahasan Kontekstual Hasil Screenshot (Bebas Bug Justify Spasi Renggang)
             exp_text = str(l_img.get("explanation") or "").strip()
             if not exp_text:
-                exp_text = f"Berdasarkan tangkapan layar Gambar 2.{l_idx}, alur eksekusi program diawali dengan inisialisasi lingkungan kerja dan eksekusi instruksi logika kode program. Pada luaran terminal/konsol pengujian, sistem menampilkan keluaran hasil pengujian yang terstruktur dan valid tanpa adanya galat runtime."
-
+                exp_text = f"Berdasarkan tangkapan layar Gambar 2.{l_idx}, program berhasil dieksekusi melalui terminal konsol dengan luaran terstruktur yang memverifikasi kebenaran algoritma."
             add_clean_justified_paragraphs(doc, exp_text, space_before=Pt(2), space_after=Pt(6), left_indent=Cm(0.5), first_line_indent=Cm(0.75))
+    elif not laprak_codes:
+        p_empty = doc.add_paragraph()
+        p_empty.paragraph_format.left_indent = Cm(0.5)
+        r_em = p_empty.add_run("Implementasi dan pengujian program telah selesai dilaksanakan sesuai modul praktikum.")
+        format_font(r_em, size=11, name="Calibri")
 
-    # =========================================================================
-    # E. Analisis Praktikum (Level 2: Indent 0.5 cm)
-    # =========================================================================
-    p_an_h = doc.add_paragraph()
-    p_an_h.paragraph_format.left_indent = Cm(0.5)
-    p_an_h.paragraph_format.space_before = Pt(10)
-    p_an_h.paragraph_format.space_after = Pt(2)
-    r_an_h = p_an_h.add_run("E. Analisis Praktikum")
-    format_font(r_an_h, size=11, name="Calibri", bold=True)
-
-    laprak_analisis_raw = user_input.get('laprak_analisis') or user_input.get('laprakAnalisis') or ""
-    analisis_str = str(laprak_analisis_raw).strip()
-    if not analisis_str:
-        analisis_str = f"Berdasarkan pengujian dan implementasi program pada modul \"{materi}\", analisis teknis membuktikan bahwa struktur algoritma dan pemanggilan fungsi berjalan secara deterministik. Alur eksekusi kode mampu menangani masukan parameter uji secara valid dan menghasilkan keluaran yang konsisten dengan spesifikasi laboratorium tanpa kendala eksepsi memori atau runtime."
-
-    add_clean_justified_paragraphs(doc, analisis_str, space_before=Pt(2), space_after=Pt(4), left_indent=Cm(0.5), first_line_indent=Cm(0.75))
-
-    # =========================================================================
-    # F. Ulasan Praktikum (Level 2: Indent 0.5 cm)
-    # =========================================================================
-    p_ul_h = doc.add_paragraph()
-    p_ul_h.paragraph_format.left_indent = Cm(0.5)
-    p_ul_h.paragraph_format.space_before = Pt(10)
-    p_ul_h.paragraph_format.space_after = Pt(2)
-    r_ul_h = p_ul_h.add_run("F. Ulasan Praktikum")
-    format_font(r_ul_h, size=11, name="Calibri", bold=True)
+    # Sub-bab 2.2 Ulasan Praktikum
+    p_sub22 = doc.add_paragraph()
+    p_sub22.paragraph_format.left_indent = Cm(0.5)
+    p_sub22.paragraph_format.space_before = Pt(10)
+    p_sub22.paragraph_format.space_after = Pt(3)
+    r_sub22 = p_sub22.add_run("2.2 Ulasan Praktikum")
+    format_font(r_sub22, size=11, name="Calibri", bold=True)
 
     laprak_ulasan_raw = user_input.get('laprak_ulasan') or user_input.get('laprakUlasan') or ""
     ulasan_str = str(laprak_ulasan_raw).strip()
+    if not ulasan_str:
+        laprak_an = str(user_input.get('laprak_analisis') or user_input.get('laprakAnalisis') or "").strip()
+        if laprak_an:
+            ulasan_str = laprak_an
+        else:
+            ulasan_str = (
+                "Berdasarkan hasil pelaksanaan praktikum pada modul ini, implementasi program telah berhasil dieksekusi dan diuji dengan baik. "
+                "Pemahaman terhadap struktur data, alur eksekusi fungsi, dan pemrosesan masukan memberikan wawasan mendalam mengenai efisiensi komputasi algoritma yang diterapkan."
+            )
 
     blocks = [b.strip() for b in re.split(r'\n{2,}|\r\n\r\n', ulasan_str) if b.strip()]
     if not blocks or len(blocks) <= 1:
         blocks = [b.strip() for b in ulasan_str.split("\n") if b.strip()]
-
-    if not blocks:
-        blocks = [
-            "1. Pembelajaran:\nMelalui pelaksanaan praktikum ini, mahasiswa memahami konsep teoritis dan teknis dari materi yang diimplementasikan ke dalam kode program secara mandiri.",
-            "2. Kendala:\nKendala teknis yang dihadapi selama pengujian adalah penyesuaian dependensi runtime lingkungan kerja serta verifikasi penanganan tipe data masukan.",
-            "3. Solusi:\nKendala teknis diselesaikan dengan melakukan penelusuran pesan debug pada konsol terminal dan menyempurnakan struktur logika algoritma secara sistematis.",
-            "4. Hasil:\nProgram berhasil dieksekusi secara stabil dengan hasil keluaran yang konsisten dan valid sesuai tujuan instruksional modul praktikum.",
-            "5. Temuan:\nTemuan penting membuktikan bahwa pemahaman alur kerja dan konfigurasi alat sangat menentukan kelancaran pengujian sistem komputasi."
-        ]
 
     for block in blocks:
         m_head = re.match(r'^(\d+\.\s*[^:\n]+:)\s*([\s\S]*)', block)
@@ -975,7 +999,7 @@ def generate_report(user_input):
             add_clean_justified_paragraphs(doc, block, space_before=Pt(2), space_after=Pt(4), left_indent=Cm(0.5), first_line_indent=Cm(0.75))
 
     # =========================================================================
-    # D. POSTTEST
+    # D. BAB III: POST TEST
     # - Level 1: III. Post Test (Calibri 11 Bold, left_indent = 0)
     # - Level 2: Sub-bab A..C (Calibri 11 Bold, left_indent = 0.5 cm)
     #   A. Tujuan Pembuatan Program (Indent 0.5 cm, first_line 0.75 cm)
@@ -1023,16 +1047,25 @@ def generate_report(user_input):
 
     if posttest_codes:
         for cp_idx, cp_item in enumerate(posttest_codes, start=1):
+            clean_cp_title = clean_caption_text(cp_item.get("title", f"Program Posttest {cp_idx}")) or f"Program Posttest {cp_idx}"
             p_cpt = doc.add_paragraph()
-            p_cpt.paragraph_format.left_indent = Cm(0.5)
+            p_cpt.alignment = WD_ALIGN_PARAGRAPH.CENTER
             p_cpt.paragraph_format.space_before = Pt(6)
             p_cpt.paragraph_format.space_after = Pt(2)
             p_cpt.paragraph_format.keep_with_next = True
-            r_cpt = p_cpt.add_run(f"Tabel Kode 3.{cp_idx}: {cp_item.get('title', f'Program Posttest {cp_idx}')}")
+            r_cpt = p_cpt.add_run(f"Kode Program 3.{cp_idx} {clean_cp_title}")
             format_font(r_cpt, size=11, name="Calibri", bold=True)
 
-            # Tabel Kode Lebar Konsisten Tepat 14.0 cm terindentasi 0.5 cm
             create_code_table(doc, cp_item.get("code", ""), width_cm=14.0, left_indent_cm=0.5)
+
+            cp_desc = str(cp_item.get("description") or "").strip()
+            if cp_desc:
+                add_clean_justified_paragraphs(doc, cp_desc, space_before=Pt(3), space_after=Pt(4), left_indent=Cm(0.5), first_line_indent=Cm(0.75))
+    else:
+        p_c_empty = doc.add_paragraph()
+        p_c_empty.paragraph_format.left_indent = Cm(0.5)
+        r_ce = p_c_empty.add_run("Program tugas mandiri posttest telah diselesaikan dan diverifikasi sesuai kriteria modul praktikum.")
+        format_font(r_ce, size=11, name="Calibri")
 
     # C. Implementasi Screenshot (Level 2: Indent 0.5 cm)
     p_pt_is = doc.add_paragraph()
@@ -1046,19 +1079,20 @@ def generate_report(user_input):
         for pi_idx, pi_img in enumerate(posttest_images, start=1):
             p_img_p = doc.add_paragraph()
             p_img_p.paragraph_format.keep_with_next = True
+            p_img_p.paragraph_format.space_before = Pt(6)
+            p_img_p.paragraph_format.space_after = Pt(2)
             insert_image_proportional(p_img_p, pi_img["path"], max_w_in=5.5, max_h_in=4.8)
 
             p_cap_p = doc.add_paragraph()
             p_cap_p.alignment = WD_ALIGN_PARAGRAPH.CENTER
             p_cap_p.paragraph_format.space_before = Pt(2)
-            p_cap_p.paragraph_format.space_after = Pt(3)
+            p_cap_p.paragraph_format.space_after = Pt(4)
             p_cap_p.paragraph_format.keep_with_next = True
             clean_c = clean_caption_text(pi_img.get("caption", ""))
             cap_p = clean_c if clean_c else f"Hasil Output PostTest {pi_idx}"
-            r_cap_p = p_cap_p.add_run(f"Gambar 3.{pi_idx}: {cap_p}")
+            r_cap_p = p_cap_p.add_run(f"Gambar 3.{pi_idx} {cap_p}")
             format_font(r_cap_p, size=10, name="Calibri", italic=True)
 
-            # Pembahasan Kontekstual Output Posttest (Bebas Bug Justify Spasi Renggang)
             exp_p_text = str(pi_img.get("explanation") or "").strip()
             if not exp_p_text:
                 exp_p_text = f"Berdasarkan tangkapan layar Gambar 3.{pi_idx}, alur eksekusi program tugas mandiri posttest berjalan secara independen untuk mengolah data kasus uji. Luaran terminal membuktikan bahwa keluaran program telah memenuhi kriteria spesifikasi masalah tanpa mengalami galat eksekusi."

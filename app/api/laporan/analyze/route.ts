@@ -577,7 +577,21 @@ ${temuanText}`;
     };
   });
 
+  let introDetails = "";
+  if (functions.length > 0 && captions.length > 0) {
+    introDetails = `, mencakup pengujian fungsi ${functions.slice(0, 2).map((f) => `'${f}()'`).join(" dan ")} serta verifikasi keluaran terminal (${captions[0]})`;
+  } else if (functions.length > 0) {
+    introDetails = `, mencakup perancangan struktur kode program dengan implementasi fungsi ${functions.slice(0, 2).map((f) => `'${f}()'`).join(" dan ")}`;
+  } else if (captions.length > 0) {
+    introDetails = `, mencakup pengujian kode program serta verifikasi hasil eksekusi terminal (${captions[0]})`;
+  } else {
+    introDetails = ", mencakup perancangan arsitektur kode program serta evaluasi hasil eksekusi terminal di laboratorium";
+  }
+
+  const laprakIntro = `Berikut merupakan hasil dan langkah-langkah implementasi praktikum pada materi "${materi || praktikumNama}"${introDetails}:`;
+
   return {
+    laprakIntro,
     laprakBahan: tools,
     laprakLangkah: steps,
     laprakAnalisis: analisisTeknisAI,
@@ -789,13 +803,13 @@ GAYA BAHASA: Tulis dengan gaya mahasiswa Teknik Informatika cerdas yang benar-be
 - WAJIB berakar pada fakta teknis nyata: sebut nama variabel, fungsi, modul, nilai input/output terminal riil, atau tombol GUI yang tampak pada kode/screenshot.
 - Jangan memuji tools/software secara berlebihan; gunakan nada ilmiah objektif dan faktual.
 
-1. PEMBAHASAN SETIAP SCREENSHOT (ALUR & LUARAN TERMINAL):
-   - Analisis setiap gambar screenshot yang dilampirkan mahasiswa.
-   - Buatkan "imageExplanations": untuk SETIAP gambar screenshot, sertakan "caption" (judul formal ringkas) dan "explanation" (paragraf pembahasan 2-4 kalimat yang WAJIB menguraikan:
-     a) Alur Eksekusi Program: inisialisasi lingkungan kerja, logika perintah, fungsi yang dipanggil, atau aksi pada antarmuka.
-     b) Luaran Terminal / Output: teks luaran, nilai keluaran, atau perubahan visual pada konsol terminal/aplikasi beserta maknanya).
-2. ANALISIS PRAKTIKUM (EKSPLISIT DAN TEKNIS):
-   - "laprakAnalisis": Analisis teknis mendalam mengenai arsitektur kode, alur komputasi data, modularitas fungsi, dan validasi fungsionalitas sistem tanpa kata pengantar bertele-tele.
+1. BACA TERLEBIH DAHULU KODE PROGRAM & KETERANGAN / CAPTION GAMBAR YANG DIINPUTKAN:
+   - Amati nama modul, fungsi, variabel, alur perulangan/percabangan, serta pesan luaran terminal pada screenshot yang dilampirkan.
+   - "laprakIntro": Susun kalimat pengantar Sub-Bab 2.1 (1-2 kalimat) yang menyebutkan topik praktikum, modul/fungsi kode utama yang diuji, serta verifikasi luaran terminal.
+2. PEMBAHASAN SETIAP SCREENSHOT (ALUR & LUARAN TERMINAL):
+   - Untuk SETIAP gambar screenshot, buatkan "caption" resmi dan "explanation" (2-4 kalimat) yang WAJIB menguraikan:
+     a) Alur Eksekusi Program: pemanggilan fungsi spesifik dari kode, masukan uji, atau proses komputasi yang berlangsung.
+     b) Luaran Terminal / Output: nilai keluaran, pesan sukses, atau teks yang tampil di konsol terminal beserta validasinya.
 3. REFLEKSI ULASAN MAHASISWA (5 PILAR REALISTIS):
    - "laprakUlasan": Draf ulasan refleksi mahasiswa memuat 5 pilar dengan kendala dan solusi teknis yang realistis (bukan "tidak ada kendala"):
      1. Pembelajaran: Pemahaman konsep materi yang didapatkan.
@@ -827,6 +841,7 @@ Formatkan respon HANYA dalam JSON valid berikut:
       "explanation": "Berdasarkan tangkapan layar Gambar 2.1 di atas, alur eksekusi program diawali dengan... Pada luaran terminal, sistem menampilkan..."
     }
   ],
+  "laprakIntro": "Berikut merupakan hasil dan langkah-langkah implementasi praktikum pada materi...",
   "laprakAnalisis": "Berdasarkan pengujian dan analisis teknis terhadap kode program dan screenshot...",
   "laprakUlasan": "1. Pembelajaran:\\n[Isi]\\n\\n2. Kendala:\\n[Isi]\\n\\n3. Solusi:\\n[Isi]\\n\\n4. Hasil:\\n[Isi]\\n\\n5. Temuan:\\n[Isi]"
 }`;
@@ -865,6 +880,7 @@ ${ref.temuan || ""}`;
               "Mengimplementasikan instruksi sesuai modul praktikum.",
               "Melakukan pengujian dan memverifikasi hasil eksekusi terminal."
             ],
+            laprakIntro: aiCall.data.laprakIntro || null,
             laprakAnalisis: finalAnalisis || "Hasil praktikum telah berhasil dieksekusi dan diverifikasi sesuai modul.",
             laprakUlasan: finalUlasan || null,
             imageExplanations: Array.isArray(aiCall.data.imageExplanations) ? aiCall.data.imageExplanations : []
