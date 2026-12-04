@@ -27,6 +27,7 @@ import {
   X
 } from "lucide-react";
 import { AiSettingsModal } from "./ai-settings-modal";
+import { downloadOrSaveReport, isTauriRuntime, openReportNative } from "@/src/lib/tauri-bridge";
 
 export interface OrderedImage {
   id: string;
@@ -1901,9 +1902,10 @@ export function ReportWizard({
       }
 
       if (json.isAi) {
+        const keyBadge = json.keyNumber ? ` · Key #${json.keyNumber}` : "";
         setAiNotice({
           type: "success",
-          message: `AI Vision (${json.modelUsed || "Gemini"}) berhasil membaca ${allImgs.length} gambar & modul praktikum ${praktikum.nama}.`
+          message: `AI Vision (${json.modelUsed || "Gemini"}${keyBadge}) berhasil membaca ${allImgs.length} gambar & modul praktikum ${praktikum.nama}.`
         });
       } else {
         setAiNotice({
@@ -2058,9 +2060,10 @@ export function ReportWizard({
       }
 
       if (json.isAi) {
+        const keyBadge = json.keyNumber ? ` · Key #${json.keyNumber}` : "";
         setAiNotice({
           type: "success",
-          message: `AI Vision (${json.modelUsed || "Gemini"}) berhasil menganalisis ${allImgs.length} screenshot & kode praktikum ${praktikum.nama}.`
+          message: `AI Vision (${json.modelUsed || "Gemini"}${keyBadge}) berhasil menganalisis ${allImgs.length} screenshot & kode praktikum ${praktikum.nama}.`
         });
       } else {
         setAiNotice({
@@ -2261,9 +2264,10 @@ export function ReportWizard({
       }
 
       if (json.isAi) {
+        const keyBadge = json.keyNumber ? ` · Key #${json.keyNumber}` : "";
         setAiNotice({
           type: "success",
-          message: `Tujuan pembuatan posttest berhasil dianalisis oleh AI Vision (${json.modelUsed || "Gemini"}).`
+          message: `Tujuan pembuatan posttest berhasil dianalisis oleh AI Vision (${json.modelUsed || "Gemini"}${keyBadge}).`
         });
       } else {
         setAiNotice({
@@ -2386,6 +2390,13 @@ export function ReportWizard({
       : "application/pdf";
 
     try {
+      // 0. Mode Desktop Tauri Native: Simpan via dialog OS & Rust filesystem
+      if (isTauriRuntime() && reportId) {
+        await downloadOrSaveReport(reportId, type, filename);
+        setDownloadingType(null);
+        return;
+      }
+
       // 1. Coba browser File System Access API (Native Windows 'Save As' Dialog)
       if (typeof window !== "undefined" && "showSaveFilePicker" in window) {
         try {
@@ -3286,25 +3297,47 @@ export function ReportWizard({
                         {/* Direct View / Secondary Link */}
                         <div className="flex items-center justify-center space-x-4 pt-1 text-[11px] text-slate-500">
                           <span>Pratinjau langsung:</span>
-                          <a
-                            href={docxDownloadHref}
-                            download={docxDownloadName}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="text-[#002b66] hover:underline font-medium"
-                          >
-                            Download Direct DOCX
-                          </a>
-                          <span>·</span>
-                          <a
-                            href={pdfDownloadHref}
-                            download={pdfDownloadName}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="text-rose-600 hover:underline font-medium"
-                          >
-                            Buka / View PDF di Tab Baru
-                          </a>
+                          {isTauriRuntime() && reportId ? (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => openReportNative(reportId, "docx")}
+                                className="text-[#002b66] hover:underline font-medium cursor-pointer"
+                              >
+                                Buka Langsung di Word (DOCX)
+                              </button>
+                              <span>·</span>
+                              <button
+                                type="button"
+                                onClick={() => openReportNative(reportId, "pdf")}
+                                className="text-rose-600 hover:underline font-medium cursor-pointer"
+                              >
+                                Buka PDF di Viewer Sistem
+                              </button>
+                            </>
+                          ) : (
+                            <>
+                              <a
+                                href={docxDownloadHref}
+                                download={docxDownloadName}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="text-[#002b66] hover:underline font-medium"
+                              >
+                                Download Direct DOCX
+                              </a>
+                              <span>·</span>
+                              <a
+                                href={pdfDownloadHref}
+                                download={pdfDownloadName}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="text-rose-600 hover:underline font-medium"
+                              >
+                                Buka / View PDF di Tab Baru
+                              </a>
+                            </>
+                          )}
                         </div>
                       </div>
                     );

@@ -1,35 +1,12 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
+import {
+  callGeminiWithFailover,
+  DEFAULT_GEMINI_CANDIDATE_MODELS,
+  getGeminiConfig
+} from "@/lib/gemini-keys";
 import fs from "fs";
 import path from "path";
-
-async function getAiConfig() {
-  let customKey: string | null = null;
-  let modelName = "gemini-3.8-flash";
-
-  try {
-    const rows: any[] = await prisma.$queryRawUnsafe(
-      `SELECT apiKey, selectedModel FROM Settings WHERE id = 'singleton' LIMIT 1`
-    );
-    if (rows && rows.length > 0) {
-      if (rows[0].apiKey && rows[0].apiKey.trim()) {
-        customKey = rows[0].apiKey.trim();
-      }
-      if (rows[0].selectedModel && rows[0].selectedModel.trim()) {
-        modelName = rows[0].selectedModel.trim();
-      }
-    }
-  } catch {
-    // fallback
-  }
-
-  const rawEnvKey = process.env.GEMINI_API_KEY || "";
-  // Hanya gunakan env key jika formatnya menyerupai Google AI Studio (AIzaSy...)
-  const validEnvKey = rawEnvKey.startsWith("AIzaSy") ? rawEnvKey : "";
-  const apiKey = customKey || validEnvKey || "";
-
-  return { apiKey, modelName: modelName || "gemini-3.8-flash" };
-}
 
 /**
  * Normalisasi data gambar baik dari base64 data URL maupun file path lokal di server
@@ -68,18 +45,27 @@ function normalizeImagePart(rawImage: string): { mimeType: string; data: string 
 }
 
 /**
- * Panggilan Google Gemini API dengan dukungan Multimodal Multi-Image & Diagnostik Penuh
+ * Panggilan Google Gemini API dengan dukungan Multi-API Key Failover & Multimodal Multi-Image
  */
 async function callGeminiNative(
   prompt: string,
   imagesInput?: string | string[]
-): Promise<{ success: boolean; data?: any; errorMsg?: string; modelUsed?: string }> {
-  const { apiKey: key, modelName: initialModel } = await getAiConfig();
+): Promise<{
+  success: boolean;
+  data?: any;
+  errorMsg?: string;
+  modelUsed?: string;
+  keyNumber?: number;
+  keyMasked?: string;
+  totalKeysConfigured?: number;
+}> {
+  const { keys, modelName: initialModel } = await getGeminiConfig();
 
-  if (!key) {
+  if (!keys || keys.length === 0) {
     return {
       success: false,
-      errorMsg: "Google Gemini API Key belum disetel. Masukkan API Key Anda di menu Pengaturan AI (⚙️)."
+      errorMsg:
+        "Google Gemini API Key belum disetel. Masukkan API Key Anda di menu Pengaturan AI (⚙️)."
     };
   }
 
@@ -102,79 +88,33 @@ async function callGeminiNative(
     }
   }
 
-  // Model candidates berjenjang yang aktif dan kompatibel dengan Google AI Studio
+  // Model candidates berjenjang sesuai daftar kuota aktif (Gemini 3.8 Flash, 4 Hydrogen, 3.6 Flash, 3.5 Flash Lite)
   const candidateModels = [
     initialModel,
-    "gemini-3.8-flash",
-    "gemini-flash-latest",
-    "gemini-3.5-flash",
-    "gemini-3.5-flash-lite",
-    "gemini-pro-latest",
-    "gemini-3.1-pro-preview",
-    "gemini-flash-lite-latest"
+    ...DEFAULT_GEMINI_CANDIDATE_MODELS
   ].filter((m, i, arr) => arr.indexOf(m) === i && Boolean(m));
 
-  let lastError = "Gagal memanggil Gemini API.";
+  const result = await callGeminiWithFailover({
+    keys,
+    candidateModels,
+    contents: [{ parts }],
+    generationConfig: {
+      temperature: 0.2,
+      topP: 0.95
+    },
+    timeoutMs: 25000,
+    parseJson: true
+  });
 
-  for (const model of candidateModels) {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 40000);
-
-    try {
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${key}`;
-      const res = await fetch(url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [{ parts }],
-          generationConfig: {
-            temperature: 0.2,
-            topP: 0.95
-          }
-        }),
-        signal: controller.signal
-      });
-
-      clearTimeout(timeoutId);
-
-      if (!res.ok) {
-        const errText = await res.text();
-        console.warn(`Gemini API (${model}) Error HTTP ${res.status}:`, errText);
-        lastError = `HTTP ${res.status}: ${errText.slice(0, 150)}`;
-        // Bila 404 (model tidak tersedia), 503 (demand tinggi), 429 (rate limit), atau 500+ (server error),
-        // segera beralih mencoba model cadangan berikutnya
-        if (res.status === 404 || res.status === 503 || res.status === 429 || res.status >= 500) {
-          continue;
-        }
-        return { success: false, errorMsg: lastError };
-      }
-
-      const resJson = await res.json();
-      const rawText = resJson?.candidates?.[0]?.content?.parts?.[0]?.text || "";
-
-      let clean = rawText.trim();
-      if (clean.includes("```json")) {
-        clean = clean.split("```json")[1].split("```")[0].trim();
-      } else if (clean.includes("```")) {
-        clean = clean.split("```")[1].split("```")[0].trim();
-      }
-
-      try {
-        const parsed = JSON.parse(clean);
-        return { success: true, data: parsed, modelUsed: model };
-      } catch {
-        return { success: true, data: { raw: rawText }, modelUsed: model };
-      }
-    } catch (err: any) {
-      clearTimeout(timeoutId);
-      lastError = err?.message || String(err);
-      console.warn(`Gemini fetch error (${model}):`, lastError);
-      // Lanjut coba model berikutnya jika terjadi timeout atau fetch error
-      continue;
-    }
-  }
-
-  return { success: false, errorMsg: lastError };
+  return {
+    success: result.success,
+    data: result.data,
+    errorMsg: result.errorMsg,
+    modelUsed: result.modelUsed,
+    keyNumber: result.keyNumber,
+    keyMasked: result.keyMasked,
+    totalKeysConfigured: result.totalKeysConfigured
+  };
 }
 
 /**
@@ -764,6 +704,9 @@ Berikan respon HANYA dalam JSON format valid berikut:
           success: true,
           isAi: true,
           modelUsed: aiCall.modelUsed,
+          keyNumber: aiCall.keyNumber,
+          keyMasked: aiCall.keyMasked,
+          totalKeysConfigured: aiCall.totalKeysConfigured,
           data: {
             pretestQ: aiCall.data.pretestQ || aiCall.data.raw
           }
@@ -873,6 +816,9 @@ ${ref.temuan || ""}`;
           success: true,
           isAi: true,
           modelUsed: aiCall.modelUsed,
+          keyNumber: aiCall.keyNumber,
+          keyMasked: aiCall.keyMasked,
+          totalKeysConfigured: aiCall.totalKeysConfigured,
           data: {
             laprakBahan: Array.isArray(aiCall.data.laprakBahan) ? aiCall.data.laprakBahan : ["PC / Laptop", "Lingkungan Praktikum"],
             laprakLangkah: Array.isArray(aiCall.data.laprakLangkah) ? aiCall.data.laprakLangkah : [
@@ -936,6 +882,9 @@ Berikan respon HANYA dalam format JSON valid:
           success: true,
           isAi: true,
           modelUsed: aiCall.modelUsed,
+          keyNumber: aiCall.keyNumber,
+          keyMasked: aiCall.keyMasked,
+          totalKeysConfigured: aiCall.totalKeysConfigured,
           data: {
             posttestTujuan: aiCall.data.posttestTujuan || aiCall.data.raw,
             imageExplanations: Array.isArray(aiCall.data.imageExplanations) ? aiCall.data.imageExplanations : []
@@ -990,6 +939,9 @@ Berikan respon HANYA dalam JSON format valid:
           success: true,
           isAi: true,
           modelUsed: aiCall.modelUsed,
+          keyNumber: aiCall.keyNumber,
+          keyMasked: aiCall.keyMasked,
+          totalKeysConfigured: aiCall.totalKeysConfigured,
           data: {
             caption: aiCall.data.caption || targetCaption || `Hasil Eksekusi Program ${targetOrder}`,
             explanation: aiCall.data.explanation || aiCall.data.raw

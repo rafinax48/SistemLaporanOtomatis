@@ -16,6 +16,7 @@ import {
   User,
   X
 } from "lucide-react";
+import { GEMINI_MODEL_OPTIONS } from "@/lib/gemini-models";
 
 export function OnboardingView({ onComplete }: { onComplete: () => void }) {
   // Identitas Mahasiswa & Foto Profil
@@ -330,65 +331,43 @@ export function OnboardingView({ onComplete }: { onComplete: () => void }) {
                 <div>
                   <label className="paper-label mb-2 block">Pilihan Model AI</label>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    {/* Model 1: gemini-3.8-flash */}
-                    <label
-                      onClick={() => setSelectedModel("gemini-3.8-flash")}
-                      className={`cursor-pointer p-3.5 rounded-xl border text-left transition-all flex items-start space-x-3 ${
-                        selectedModel === "gemini-3.8-flash"
-                          ? "bg-amber-50/70 border-amber-400 ring-2 ring-amber-400/20 shadow-xs"
-                          : "bg-white border-slate-200 hover:border-slate-300"
-                      }`}
-                    >
-                      <input
-                        type="radio"
-                        name="onboardingModel"
-                        value="gemini-3.8-flash"
-                        checked={selectedModel === "gemini-3.8-flash"}
-                        onChange={() => setSelectedModel("gemini-3.8-flash")}
-                        className="mt-0.5 text-amber-600 focus:ring-amber-500"
-                      />
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center space-x-1.5 flex-wrap">
-                          <span className="text-xs font-bold text-slate-900">Gemini 3.8 Flash</span>
-                          <span className="px-1.5 py-0.2 rounded text-[9px] font-extrabold bg-emerald-100 text-emerald-800">
-                            Rekomendasi
-                          </span>
-                        </div>
-                        <p className="text-[11px] text-slate-500 mt-1 leading-snug">
-                          Cepat, vision cerdas, hemat kuota gratis Google AI Studio.
-                        </p>
-                      </div>
-                    </label>
-
-                    {/* Model 2: gemini-3.1-pro */}
-                    <label
-                      onClick={() => setSelectedModel("gemini-3.1-pro")}
-                      className={`cursor-pointer p-3.5 rounded-xl border text-left transition-all flex items-start space-x-3 ${
-                        selectedModel === "gemini-3.1-pro"
-                          ? "bg-amber-50/70 border-amber-400 ring-2 ring-amber-400/20 shadow-xs"
-                          : "bg-white border-slate-200 hover:border-slate-300"
-                      }`}
-                    >
-                      <input
-                        type="radio"
-                        name="onboardingModel"
-                        value="gemini-3.1-pro"
-                        checked={selectedModel === "gemini-3.1-pro"}
-                        onChange={() => setSelectedModel("gemini-3.1-pro")}
-                        className="mt-0.5 text-amber-600 focus:ring-amber-500"
-                      />
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center space-x-1.5 flex-wrap">
-                          <span className="text-xs font-bold text-slate-900">Gemini 3.1 Pro</span>
-                          <span className="px-1.5 py-0.2 rounded text-[9px] font-extrabold bg-blue-100 text-blue-800">
-                            Pro Flagship
-                          </span>
-                        </div>
-                        <p className="text-[11px] text-slate-500 mt-1 leading-snug">
-                          Penalaran akademis mendalam untuk praktikum kompleks.
-                        </p>
-                      </div>
-                    </label>
+                    {GEMINI_MODEL_OPTIONS.map((modelOpt) => {
+                      const isSelected = selectedModel === modelOpt.id;
+                      return (
+                        <label
+                          key={modelOpt.id}
+                          onClick={() => setSelectedModel(modelOpt.id)}
+                          className={`cursor-pointer p-3.5 rounded-xl border text-left transition-all flex items-start space-x-3 ${
+                            isSelected
+                              ? modelOpt.activeCardClass
+                              : "bg-white border-slate-200 hover:border-slate-300"
+                          }`}
+                        >
+                          <input
+                            type="radio"
+                            name="onboardingModel"
+                            value={modelOpt.id}
+                            checked={isSelected}
+                            onChange={() => setSelectedModel(modelOpt.id)}
+                            className={`mt-0.5 ${modelOpt.radioColorClass}`}
+                          />
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center space-x-1.5 flex-wrap">
+                              <span className="text-xs font-bold text-slate-900">{modelOpt.label}</span>
+                              <span className={`px-1.5 py-0.2 rounded text-[9px] font-extrabold ${modelOpt.badgeColor}`}>
+                                {modelOpt.badge}
+                              </span>
+                            </div>
+                            <p className="text-[10px] font-mono text-slate-400 mt-0.5">
+                              {modelOpt.quotaLabel}
+                            </p>
+                            <p className="text-[11px] text-slate-500 mt-1 leading-snug">
+                              {modelOpt.description}
+                            </p>
+                          </div>
+                        </label>
+                      );
+                    })}
                   </div>
                 </div>
 
@@ -409,19 +388,17 @@ export function OnboardingView({ onComplete }: { onComplete: () => void }) {
                       <ExternalLink className="w-3 h-3" />
                     </a>
                   </div>
-                  <div className="relative flex items-center">
-                    <Key className="w-4 h-4 text-slate-400 absolute left-3.5 pointer-events-none z-10" />
-                    <input
-                      type="password"
-                      placeholder="AIzaSy... (Kosongkan jika ingin memakai kunci default server .env)"
+                  <div className="relative">
+                    <textarea
+                      rows={3}
+                      placeholder="AQ.Ab8RN6... / AIzaSy... (Bisa lebih dari 1 key, pisahkan dengan baris baru atau koma)"
                       value={apiKey}
                       onChange={(e) => setApiKey(e.target.value)}
-                      className="paper-input pl-10 font-mono text-xs"
-                      style={{ paddingLeft: "2.6rem" }}
+                      className="paper-input font-mono text-xs resize-y"
                     />
                   </div>
                   <p className="text-[11px] text-slate-500 mt-1.5">
-                    * Jika dikosongkan, sistem otomatis menggunakan kunci default server. Anda juga dapat mengubah atau memasukkan API Key kapan saja melalui tombol ⚙️ di dashboard.
+                    * Mendukung banyak API Key sekaligus untuk auto-failover saat terkena limit. Jika dikosongkan, sistem otomatis memakai kunci default server.
                   </p>
                 </div>
               </div>

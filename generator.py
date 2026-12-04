@@ -26,9 +26,9 @@ API_KEY = os.getenv("NINEROUTER_API_KEY", "sk-e318a1c54061784e-5vo9dy-c115e232")
 BASE_URL = os.getenv("NINEROUTER_BASE_URL", "http://127.0.0.1:20128/v1")
 MODEL_ID = os.getenv("NINEROUTER_MODEL_ID", "gemini/gemini-3.5-flash-lite")
 
-TEMPLATE_PATH = os.path.join(BASE_DIR, "Laporan SA 1.docx")
-OUTPUT_DIR = os.path.join(BASE_DIR, "public", "outputs")
-UPLOAD_DIR = os.path.join(BASE_DIR, "public", "uploads")
+TEMPLATE_PATH = os.getenv("LAPRAK_TEMPLATE_PATH") or os.path.join(BASE_DIR, "Laporan SA 1.docx")
+OUTPUT_DIR = os.getenv("LAPRAK_OUTPUT_DIR") or os.path.join(BASE_DIR, "public", "outputs")
+UPLOAD_DIR = os.getenv("LAPRAK_UPLOAD_DIR") or os.path.join(BASE_DIR, "public", "uploads")
 
 os.makedirs(OUTPUT_DIR, exist_ok=True)
 os.makedirs(UPLOAD_DIR, exist_ok=True)
@@ -1109,14 +1109,52 @@ def generate_report(user_input):
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
         clean_name = f"Laporan_{sanitized_materi}_{timestamp}"
 
-    docx_filename = f"{clean_name}.docx"
-    pdf_filename = f"{clean_name}.pdf"
+    def is_path_writable(target_path):
+        if not os.path.exists(target_path):
+            try:
+                with open(target_path, 'a'):
+                    pass
+                try:
+                    os.remove(target_path)
+                except OSError:
+                    pass
+                return True
+            except (PermissionError, OSError):
+                return False
+        try:
+            with open(target_path, 'r+b'):
+                return True
+        except (PermissionError, OSError):
+            return False
 
-    docx_path = os.path.join(OUTPUT_DIR, docx_filename)
-    pdf_path = os.path.join(OUTPUT_DIR, pdf_filename)
+    def resolve_available_filepaths(output_dir, base_clean_name):
+        name = base_clean_name
+        counter = 1
+        while True:
+            d_name = f"{name}.docx"
+            p_name = f"{name}.pdf"
+            d_path = os.path.join(output_dir, d_name)
+            p_path = os.path.join(output_dir, p_name)
 
-    # Save DOCX
-    doc.save(docx_path)
+            if is_path_writable(d_path) and is_path_writable(p_path):
+                return d_name, p_name, d_path, p_path
+
+            name = f"{base_clean_name}_({counter})"
+            counter += 1
+
+    docx_filename, pdf_filename, docx_path, pdf_path = resolve_available_filepaths(OUTPUT_DIR, clean_name)
+
+    # Save DOCX with fallback if locked
+    try:
+        doc.save(docx_path)
+    except PermissionError:
+        ts = datetime.now().strftime("%Y%m%d_%H%M%S")
+        clean_name = f"{clean_name}_{ts}"
+        docx_filename = f"{clean_name}.docx"
+        pdf_filename = f"{clean_name}.pdf"
+        docx_path = os.path.join(OUTPUT_DIR, docx_filename)
+        pdf_path = os.path.join(OUTPUT_DIR, pdf_filename)
+        doc.save(docx_path)
 
     # Convert to PDF via Word COM Automation
     pdf_created = convert_docx_to_pdf(docx_path, pdf_path)

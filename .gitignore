@@ -43,3 +43,7 @@ Thumbs.db
 *.docx
 *.pdf
 !template*.docx
+
+# Tauri & Rust build artifacts
+src-tauri/target/
+*.db.bak
