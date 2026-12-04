@@ -417,7 +417,8 @@ pub async fn save_or_finalize_laporan(
     let fallback_name = final_filename.clone();
 
     tokio::spawn(async move {
-        let mut cmd = tokio::process::Command::new("python");
+        let python_exe = resolve_python_executable();
+        let mut cmd = tokio::process::Command::new(&python_exe);
         cmd.arg(&python_script)
             .arg(&job_file)
             .current_dir(&root_dir)
@@ -474,14 +475,18 @@ pub async fn save_or_finalize_laporan(
             }
             Ok(out) => {
                 let stderr_str = String::from_utf8_lossy(&out.stderr);
-                eprintln!("generator.py failed ({}): {stderr_str}", out.status);
+                let msg = format!("python={python_exe}\nstatus={}\nstderr={stderr_str}", out.status);
+                eprintln!("generator.py failed: {msg}");
+                let _ = std::fs::write(uploads_dir.join("generator_last_error.log"), msg);
                 let _ = conn.execute(
                     "UPDATE LaporanMingguan SET status = 'FAILED', updatedAt = ?1 WHERE id = ?2",
                     params![now_epoch_ms(), rep_id_clone],
                 );
             }
             Err(err) => {
-                eprintln!("Failed to spawn python generator.py: {err}");
+                let msg = format!("python={python_exe}\nspawn_error={err}");
+                eprintln!("Failed to spawn python generator.py: {msg}");
+                let _ = std::fs::write(uploads_dir.join("generator_last_error.log"), msg);
                 let _ = conn.execute(
                     "UPDATE LaporanMingguan SET status = 'FAILED', updatedAt = ?1 WHERE id = ?2",
                     params![now_epoch_ms(), rep_id_clone],
@@ -495,6 +500,74 @@ pub async fn save_or_finalize_laporan(
         "message": "Pembuatan dokumen laporan sedang berlangsung di background.",
         "id": report_id
     }))
+}
+
+/// Resolve a working Python interpreter that has `python-docx`, `Pillow`, and `python-dotenv`
+/// installed, skipping Windows Store App Execution Alias stubs and MSYS2 Python without packages.
+fn resolve_python_executable() -> String {
+    if let Ok(explicit) = std::env::var("LAPRAK_PYTHON_PATH") {
+        let trimmed = explicit.trim();
+        if !trimmed.is_empty() && std::path::Path::new(trimmed).exists() {
+            return trimmed.to_string();
+        }
+    }
+
+    let mut candidates: Vec<std::path::PathBuf> = Vec::new();
+
+    if let Ok(local_app_data) = std::env::var("LOCALAPPDATA") {
+        let base = std::path::PathBuf::from(&local_app_data);
+        candidates.push(base.join("Python").join("bin").join("python.exe"));
+        for ver in ["Python314", "Python313", "Python312", "Python311", "Python310"] {
+            candidates.push(base.join("Programs").join("Python").join(ver).join("python.exe"));
+        }
+    }
+
+    for ver in ["Python314", "Python313", "Python312", "Python311"] {
+        candidates.push(std::path::PathBuf::from(format!("C:\\{ver}\\python.exe")));
+    }
+
+    if let Some(path_var) = std::env::var_os("PATH") {
+        for dir in std::env::split_paths(&path_var) {
+            let exe = dir.join("python.exe");
+            let exe_str = exe.to_string_lossy().to_ascii_lowercase();
+            if exe_str.contains("windowsapps") {
+                continue;
+            }
+            if !candidates.contains(&exe) {
+                candidates.push(exe);
+            }
+        }
+    }
+
+    let mut first_existing: Option<std::path::PathBuf> = None;
+    for cand in candidates {
+        if !cand.is_file() {
+            continue;
+        }
+        if first_existing.is_none() {
+            first_existing = Some(cand.clone());
+        }
+
+        let mut probe = std::process::Command::new(&cand);
+        probe
+            .args(["-c", "import docx, PIL, dotenv"])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        #[cfg(target_os = "windows")]
+        {
+            use std::os::windows::process::CommandExt;
+            probe.creation_flags(0x08000000);
+        }
+        if let Ok(status) = probe.status() {
+            if status.success() {
+                return cand.to_string_lossy().into_owned();
+            }
+        }
+    }
+
+    first_existing
+        .map(|p| p.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "python".to_string())
 }
 
 #[tauri::command]

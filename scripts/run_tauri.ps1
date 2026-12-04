@@ -7,7 +7,12 @@ $ErrorActionPreference = "Stop"
 $ProjectRoot = Split-Path -Parent $PSScriptRoot
 Set-Location $ProjectRoot
 
-$env:PATH = "$env:USERPROFILE\.cargo\bin;C:\msys64\mingw64\bin;" + $env:PATH
+$LocalPythonBin = Join-Path $env:LOCALAPPDATA "Python\bin"
+$ExtraPaths = @()
+if (Test-Path $LocalPythonBin) { $ExtraPaths += $LocalPythonBin }
+$ExtraPaths += "$env:USERPROFILE\.cargo\bin"
+$ExtraPaths += "C:\msys64\mingw64\bin"
+$env:PATH = ($ExtraPaths -join ";") + ";" + $env:PATH
 
 if ($Dev) {
     Write-Host "[Tauri Dev] Menjalankan Vite + Rust Desktop App..." -ForegroundColor Cyan
